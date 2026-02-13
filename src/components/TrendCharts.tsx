@@ -187,6 +187,7 @@ export default function TrendCharts({ locale }: Props) {
                                             <YAxis
                                                 domain={['dataMin', 'dataMax']}
                                                 tick={{ fontSize: 9, fill: 'var(--text-secondary)' }}
+                                                tickFormatter={(val: number) => val.toFixed(2)}
                                                 axisLine={false}
                                                 tickLine={false}
                                                 width={50}
@@ -226,6 +227,7 @@ export default function TrendCharts({ locale }: Props) {
                                             <YAxis
                                                 domain={['dataMin', 'dataMax']}
                                                 tick={{ fontSize: 9, fill: 'var(--text-secondary)' }}
+                                                tickFormatter={(val: number) => val.toFixed(2)}
                                                 axisLine={false}
                                                 tickLine={false}
                                                 width={50}
