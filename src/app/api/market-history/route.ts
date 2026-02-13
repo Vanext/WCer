@@ -4,10 +4,10 @@
 // ============================================================
 
 import { NextResponse } from 'next/server';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 
 export async function GET(request: Request) {
-    if (!isSupabaseConfigured() || !supabase) {
+    if (!supabaseAdmin) {
         return NextResponse.json(
             { error: 'Supabase not configured', data: [] },
             { status: 200 }
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     since.setDate(since.getDate() - days);
 
     try {
-        const { data, error } = await supabase
+        const { data, error } = await supabaseAdmin
             .from('market_snapshots')
             .select('created_at, net_liquidity, yield_10y, vix, vvix, spy_price, hyg_tlt_ratio, rsp_spy_ratio')
             .gte('created_at', since.toISOString())

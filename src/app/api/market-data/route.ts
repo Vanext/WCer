@@ -276,8 +276,8 @@ export async function GET() {
     // 1. Morning (~09:00 ET) - Pre-market
     // 2. Afternoon (16:30 ET) - Post-close
     try {
-        const { supabase } = await import('@/lib/supabase');
-        if (supabase) {
+        const { supabaseAdmin } = await import('@/lib/supabase-admin');
+        if (supabaseAdmin) {
             (async () => {
                 // Get current time in ET
                 const now = new Date();
@@ -318,7 +318,7 @@ export async function GET() {
                     windowEnd.setHours(23, 59, 59, 999);
                 }
 
-                const { count } = await supabase
+                const { count } = await supabaseAdmin
                     .from('market_snapshots')
                     .select('id', { count: 'exact', head: true })
                     .gte('created_at', windowStart.toISOString())
@@ -329,7 +329,7 @@ export async function GET() {
                     return;
                 }
 
-                const { error } = await supabase
+                const { error } = await supabaseAdmin
                     .from('market_snapshots')
                     .insert({
                         net_liquidity: liquidity.netLiquidity,
