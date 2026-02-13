@@ -22,14 +22,26 @@ export default function InfoTooltip({ termKey, className = '' }: InfoTooltipProp
     // Client-only portal mounting
     useEffect(() => { setMounted(true); }, []);
 
-    // Calculate tooltip position relative to viewport
+    // Calculate tooltip position relative to viewport with boundary checks
     const handleMouseEnter = () => {
         if (triggerRef.current) {
             const rect = triggerRef.current.getBoundingClientRect();
             const spaceBelow = window.innerHeight - rect.bottom;
             const pos = spaceBelow < 200 ? 'top' : 'bottom';
+
+            // Prevent horizontal overflow
+            let x = rect.left + rect.width / 2;
+            const tooltipWidth = 240; // Approx max width
+            const padding = 10;
+
+            if (x - tooltipWidth / 2 < padding) {
+                x = tooltipWidth / 2 + padding;
+            } else if (x + tooltipWidth / 2 > window.innerWidth - padding) {
+                x = window.innerWidth - tooltipWidth / 2 - padding;
+            }
+
             setCoords({
-                x: rect.left + rect.width / 2,
+                x,
                 y: pos === 'bottom' ? rect.bottom + 6 : rect.top - 6,
                 position: pos,
             });

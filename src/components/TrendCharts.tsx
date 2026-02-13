@@ -126,8 +126,8 @@ export default function TrendCharts({ locale }: Props) {
                             key={d}
                             onClick={() => setRange(d)}
                             className={`px-2 py-1 text-[10px] rounded border transition-colors ${range === d
-                                    ? 'border-blue-500 bg-blue-500/20 text-blue-400'
-                                    : 'border-slate-700 bg-slate-800/50 text-slate-500 hover:text-slate-400'
+                                ? 'border-blue-500 bg-blue-500/20 text-blue-400'
+                                : 'border-slate-700 bg-slate-800/50 text-slate-500 hover:text-slate-400'
                                 }`}
                         >
                             {d === 30 ? t.range30d : d === 60 ? t.range60d : t.range90d}
@@ -148,6 +148,15 @@ export default function TrendCharts({ locale }: Props) {
                         }));
 
                     if (chartData.length < 2) return null;
+
+                    // Calculate unique ticks (one per day - latest) to avoid duplicate labels
+                    const uniqueDateTicks = Array.from(
+                        chartData.reduce((map, item) => {
+                            const day = new Date(item.date).toLocaleDateString();
+                            map.set(day, item.date); // Overwrite keeps the last one
+                            return map;
+                        }, new Map<string, string>()).values()
+                    ).sort();
 
                     const isArea = cfg.key === 'net_liquidity' || cfg.key === 'spy_price';
 
@@ -172,10 +181,12 @@ export default function TrendCharts({ locale }: Props) {
                                             <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                                             <XAxis
                                                 dataKey="date"
+                                                ticks={uniqueDateTicks}
                                                 tickFormatter={formatDate}
                                                 tick={{ fontSize: 9, fill: '#475569' }}
                                                 axisLine={{ stroke: '#1e293b' }}
                                                 tickLine={false}
+                                                minTickGap={30}
                                             />
                                             <YAxis
                                                 domain={['dataMin', 'dataMax']}
@@ -209,10 +220,12 @@ export default function TrendCharts({ locale }: Props) {
                                             <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                                             <XAxis
                                                 dataKey="date"
+                                                ticks={uniqueDateTicks}
                                                 tickFormatter={formatDate}
                                                 tick={{ fontSize: 9, fill: '#475569' }}
                                                 axisLine={{ stroke: '#1e293b' }}
                                                 tickLine={false}
+                                                minTickGap={30}
                                             />
                                             <YAxis
                                                 domain={['dataMin', 'dataMax']}

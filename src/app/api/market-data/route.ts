@@ -271,24 +271,79 @@ export async function GET() {
     };
 
     // -- Save snapshot to Supabase (non-blocking) --
+    // -- Save snapshot to Supabase (non-blocking) --
+    // User requirement: Keep only two points per day:
+    // 1. Morning (~09:00 ET) - Pre-market
+    // 2. Afternoon (16:30 ET) - Post-close
     try {
         const { supabase } = await import('@/lib/supabase');
         if (supabase) {
-            supabase
-                .from('market_snapshots')
-                .insert({
-                    net_liquidity: liquidity.netLiquidity,
-                    yield_10y: liquidity.yield10Y,
-                    vix: sentiment.vix,
-                    vvix: sentiment.vvix,
-                    spy_price: marketStructure.spyPrice,
-                    hyg_tlt_ratio: marketStructure.hygTltRatio,
-                    rsp_spy_ratio: marketStructure.rspSpyRatio,
-                    raw_data: response,
-                })
-                .then(({ error }) => {
-                    if (error) console.error('Supabase insert error:', error.message);
-                });
+            (async () => {
+                // Get current time in ET
+                const now = new Date();
+                const etTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+                const hour = etTime.getHours();
+                const minute = etTime.getMinutes();
+
+                let windowType: 'morning' | 'afternoon' | null = null;
+
+                // Morning window: 09:00 - 09:35 ET
+                if (hour === 9 && minute <= 35) {
+                    windowType = 'morning';
+                }
+                // Afternoon window: 16:30 - 17:30 ET
+                else if ((hour === 16 && minute >= 30) || (hour === 17 && minute <= 30)) {
+                    windowType = 'afternoon';
+                }
+
+                // If not in a saving window, skip
+                if (!windowType) {
+                    // console.log(`[Supabase] Skipping snapshot. Time ${hour}:${minute} ET is outside windows.`);
+                    return;
+                }
+
+                // Check if we already have a snapshot for duplicate prevention
+                const startOfDay = new Date(now);
+                startOfDay.setHours(0, 0, 0, 0);
+
+                const windowStart = new Date(startOfDay);
+                const windowEnd = new Date(startOfDay);
+
+                if (windowType === 'morning') {
+                    // Check 00:00 to 12:00 for morning
+                    windowEnd.setHours(12, 0, 0, 0);
+                } else {
+                    // Check 12:00 to 23:59 for afternoon
+                    windowStart.setHours(12, 0, 0, 0);
+                    windowEnd.setHours(23, 59, 59, 999);
+                }
+
+                const { count } = await supabase
+                    .from('market_snapshots')
+                    .select('id', { count: 'exact', head: true })
+                    .gte('created_at', windowStart.toISOString())
+                    .lte('created_at', windowEnd.toISOString());
+
+                if (count && count > 0) {
+                    // console.log(`[Supabase] Skipping snapshot. ${windowType} record already exists.`);
+                    return;
+                }
+
+                const { error } = await supabase
+                    .from('market_snapshots')
+                    .insert({
+                        net_liquidity: liquidity.netLiquidity,
+                        yield_10y: liquidity.yield10Y,
+                        vix: sentiment.vix,
+                        vvix: sentiment.vvix,
+                        spy_price: marketStructure.spyPrice,
+                        hyg_tlt_ratio: marketStructure.hygTltRatio,
+                        rsp_spy_ratio: marketStructure.rspSpyRatio,
+                        raw_data: response,
+                    });
+
+                if (error) console.error('Supabase insert error:', error.message);
+            })();
         }
     } catch {
         // Supabase not configured — skip silently
