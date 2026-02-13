@@ -1,5 +1,5 @@
 // ============================================================
-// Smart Money Dashboard — Type Definitions
+// Smart Money Dashboard — Type Definitions (V2)
 // ============================================================
 
 /** Traffic light signal state */
@@ -53,11 +53,37 @@ export interface SentimentData {
     spyDailyChange: number;
 }
 
+/** Dimension D: Defensive / Risk-Off Assets (V2) */
+export interface DefensiveData {
+    goldPrice: number;              // GC=F Gold Futures
+    goldChange: number;             // daily % change
+    dxyPrice: number;               // DX-Y.NYB Dollar Index
+    dxyChange: number;              // daily % change
+    usdJpy: number;                 // JPY=X USD/JPY rate
+    jpyChange: number;              // daily % change (negative = yen strengthening)
+    goldFlightSignal: SignalStatus; // gold up + SPY down = red
+    yenFlightSignal: SignalStatus;  // yen surge > 1% = red
+}
+
+/** Market Climate Summary (V2) — Defcon Level */
+export interface MarketClimate {
+    defconLevel: 1 | 2 | 3 | 4 | 5;   // 1=safe, 5=danger
+    condition: 'risk-on' | 'caution' | 'risk-off';
+    redFlagCount: number;
+    yellowFlagCount: number;
+    totalFlags: number;
+    advice: string;                 // localized action text
+    adviceZh: string;               // Chinese action text
+    activeFlags: string[];          // list of triggered flag names
+}
+
 /** Unified API response */
 export interface MarketData {
     liquidity: LiquidityData;
     marketStructure: MarketStructureData;
     sentiment: SentimentData;
+    defensive: DefensiveData;       // V2
+    climate: MarketClimate;         // V2
     lastUpdated: string;            // ISO timestamp
     errors: string[];               // any partial fetch errors
 }

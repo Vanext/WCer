@@ -5,6 +5,8 @@ import { RefreshCw, Globe, Activity, Clock } from 'lucide-react';
 import LiquidityPanel from './LiquidityPanel';
 import MarketStructurePanel from './MarketStructurePanel';
 import SentimentPanel from './SentimentPanel';
+import MarketClimateBanner from './MarketClimateBanner';
+import DefensiveAssetsPanel from './DefensiveAssetsPanel';
 import TrendCharts from './TrendCharts';
 import { ThemeToggle } from './ThemeToggle';
 import type { MarketData, Locale } from '@/lib/types';
@@ -14,7 +16,7 @@ const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
 export default function Dashboard() {
     const [data, setData] = useState<MarketData | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [locale, setLocale] = useState<Locale>('en');
     const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
@@ -39,50 +41,28 @@ export default function Dashboard() {
         }
     }, []);
 
-    // Initial fetch
     useEffect(() => {
         fetchData();
-    }, [fetchData]);
-
-    // Auto-refresh timer
-    useEffect(() => {
-        const interval = setInterval(() => {
-            fetchData();
-        }, REFRESH_INTERVAL);
-        return () => clearInterval(interval);
-    }, [fetchData]);
-
-    // Countdown timer
-    useEffect(() => {
         const timer = setInterval(() => {
-            setCountdown((prev) => (prev > 0 ? prev - 1 : 300));
+            setCountdown((prev) => {
+                if (prev <= 1) {
+                    fetchData();
+                    return 300;
+                }
+                return prev - 1;
+            });
         }, 1000);
         return () => clearInterval(timer);
     }, []);
 
     const toggleLocale = () => setLocale((prev) => (prev === 'en' ? 'zh' : 'en'));
 
-    // ─── Aggregate signals for top bar ───────────────────────
-    const getOverallSignal = () => {
-        if (!data) return 'green';
-        const signals = [
-            data.liquidity.yieldSignal,
-            data.marketStructure.divergenceSignal,
-            data.marketStructure.breadthSignal,
-            data.marketStructure.trueBreadthSignal,
-            data.sentiment.vixSignal,
-            data.sentiment.hedgingSignal,
-        ];
-        if (signals.includes('red')) return 'red';
-        if (signals.includes('yellow')) return 'yellow';
-        return 'green';
-    };
-
-    const overallSignal = getOverallSignal();
+    // ─── V2: Use climate data for the top bar color ──────────
+    const overallCondition = data?.climate?.condition || 'risk-on';
     const signalBarColor =
-        overallSignal === 'red'
+        overallCondition === 'risk-off'
             ? 'from-red-900/30 to-transparent'
-            : overallSignal === 'yellow'
+            : overallCondition === 'caution'
                 ? 'from-amber-900/30 to-transparent'
                 : 'from-emerald-900/20 to-transparent';
 
@@ -182,6 +162,10 @@ export default function Dashboard() {
                     </div>
                 ) : data ? (
                     <>
+                        {/* V2: Market Climate Banner (Top) */}
+                        <MarketClimateBanner climate={data.climate} locale={locale} />
+
+                        {/* 3-Column Panels */}
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                             {/* Dimension A: Liquidity */}
                             <LiquidityPanel data={data.liquidity} locale={locale} />
@@ -193,6 +177,9 @@ export default function Dashboard() {
                             <SentimentPanel data={data.sentiment} locale={locale} />
                         </div>
 
+                        {/* V2: Defensive Assets Panel */}
+                        <DefensiveAssetsPanel data={data.defensive} locale={locale} />
+
                         {/* Historical Trend Charts */}
                         <TrendCharts locale={locale} />
                     </>
@@ -203,7 +190,7 @@ export default function Dashboard() {
             <footer className="border-t border-slate-200 dark:border-slate-800/40 mt-auto transition-colors duration-300">
                 <div className="max-w-[1600px] mx-auto px-4 py-3 flex items-center justify-between">
                     <p className="text-[10px] text-slate-500 dark:text-slate-700">
-                        Smart Money Dashboard • Data: FRED API + Yahoo Finance
+                        Smart Money Dashboard V2 • Data: FRED API + Yahoo Finance
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-700">
                         {locale === 'zh' ? '灵感来源: Bridgewater 全天候策略' : 'Inspired by Bridgewater All-Weather'}

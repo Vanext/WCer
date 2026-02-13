@@ -1,16 +1,14 @@
 // ============================================================
-// Smart Money Dashboard — Market Data API Route
-// Fetches FRED + Yahoo Finance data, computes indicators
+// Smart Money Dashboard — Market Data API Route (V2)
+// Fetches FRED + Yahoo Finance data, computes indicators,
+// defensive assets, and Defcon-level market climate
 // ============================================================
 
 import { NextResponse } from 'next/server';
 import type {
-    MarketData,
-    LiquidityData,
-    MarketStructureData,
-    SentimentData,
-    DataPoint,
-    SignalStatus,
+    LiquidityData, MarketStructureData, SentimentData,
+    DefensiveData, MarketClimate, MarketData,
+    DataPoint, SignalStatus,
 } from '@/lib/types';
 
 // ─── FRED helpers ──────────────────────────────────────────
@@ -23,13 +21,11 @@ interface FredObs {
 }
 
 async function fetchFredSeries(seriesId: string, limit = 12): Promise<FredObs[]> {
-    const apiKey = process.env.FRED_API_KEY;
-    if (!apiKey) throw new Error('FRED_API_KEY not configured');
-
-    const url = `${FRED_BASE}?series_id=${seriesId}&api_key=${apiKey}&file_type=json&sort_order=desc&limit=${limit}`;
+    const key = process.env.FRED_API_KEY;
+    if (!key) return [];
+    const url = `${FRED_BASE}?series_id=${seriesId}&api_key=${key}&file_type=json&sort_order=desc&limit=${limit}`;
     const res = await fetch(url, { next: { revalidate: 300 } });
     if (!res.ok) throw new Error(`FRED ${seriesId}: ${res.status}`);
-
     const data = await res.json();
     return (data.observations || []).filter((o: FredObs) => o.value !== '.');
 }
@@ -144,6 +140,87 @@ function trueBreadthSignal(rspSpyRatioChange: number): SignalStatus {
     return 'green';
 }
 
+// ─── V2 Signal functions ───────────────────────────────────
+
+function goldFlightSignal(goldChange: number, spyChange: number): SignalStatus {
+    // Gold surging while SPY falling = flight to safety
+    if (goldChange > 0.5 && spyChange < 0) return 'red';
+    if (goldChange > 0.3 && spyChange < 0) return 'yellow';
+    return 'green';
+}
+
+function yenFlightSignal(jpyChange: number): SignalStatus {
+    // USD/JPY dropping > 1% = Yen strengthening = carry trade unwind
+    // jpyChange is the % change of USD/JPY, so negative = yen strengthening
+    if (jpyChange < -1) return 'red';
+    if (jpyChange < -0.5) return 'yellow';
+    return 'green';
+}
+
+// ─── V2 Defcon Level Calculator ────────────────────────────
+
+interface FlagEntry {
+    name: string;
+    status: SignalStatus;
+}
+
+function calculateDefconLevel(flags: FlagEntry[]): MarketClimate {
+    const redFlags = flags.filter(f => f.status === 'red');
+    const yellowFlags = flags.filter(f => f.status === 'yellow');
+    const activeFlags = [
+        ...redFlags.map(f => f.name),
+        ...yellowFlags.map(f => f.name),
+    ];
+
+    const redCount = redFlags.length;
+    const yellowCount = yellowFlags.length;
+    // Weighted score: red = 2, yellow = 1
+    const score = redCount * 2 + yellowCount;
+
+    let defconLevel: 1 | 2 | 3 | 4 | 5;
+    let condition: 'risk-on' | 'caution' | 'risk-off';
+    let advice: string;
+    let adviceZh: string;
+
+    if (score <= 1) {
+        defconLevel = 1;
+        condition = 'risk-on';
+        advice = 'Normal conditions. Stay the course.';
+        adviceZh = '市况正常，保持现有策略。';
+    } else if (score <= 3) {
+        defconLevel = 2;
+        condition = 'risk-on';
+        advice = 'Mostly clear. Monitor flagged signals.';
+        adviceZh = '基本安全，关注已触发的信号。';
+    } else if (score <= 5) {
+        defconLevel = 3;
+        condition = 'caution';
+        advice = 'Mixed signals. Reduce leverage, tighten stops.';
+        adviceZh = '信号混杂，降低杠杆，收紧止损。';
+    } else if (score <= 8) {
+        defconLevel = 4;
+        condition = 'risk-off';
+        advice = 'Elevated risk. Raise cash, consider hedges.';
+        adviceZh = '风险升高，增加现金，考虑对冲。';
+    } else {
+        defconLevel = 5;
+        condition = 'risk-off';
+        advice = 'Maximum alert. Raise cash, hedge positions.';
+        adviceZh = '最高警报！大幅增加现金比例，全面对冲。';
+    }
+
+    return {
+        defconLevel,
+        condition,
+        redFlagCount: redCount,
+        yellowFlagCount: yellowCount,
+        totalFlags: flags.length,
+        advice,
+        adviceZh,
+        activeFlags,
+    };
+}
+
 // ─── Main handler ──────────────────────────────────────────
 
 export async function GET() {
@@ -166,8 +243,12 @@ export async function GET() {
         errors.push(`FRED: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
 
-    // -- Fetch Yahoo data --
-    const yahooSymbols = ['^TNX', 'HYG', 'TLT', 'SPY', 'QQQ', 'IWM', '^VIX', '^VVIX', 'RSP'];
+    // -- Fetch Yahoo data (V2: added GC=F, DX-Y.NYB, JPY=X) --
+    const yahooSymbols = [
+        '^TNX', 'HYG', 'TLT', 'SPY', 'QQQ', 'IWM',
+        '^VIX', '^VVIX', 'RSP',
+        'GC=F', 'DX-Y.NYB', 'JPY=X',   // V2 defensive assets
+    ];
     let quotes: Record<string, YahooQuote> = {};
 
     try {
@@ -210,7 +291,7 @@ export async function GET() {
     // 10Y yield: prefer FRED, fallback to Yahoo
     const yield10Y = dgs10.length > 0 ? latestFredValue(dgs10) : getQuote('^TNX').price;
 
-    // -- Build response --
+    // -- Build Liquidity --
     const liquidity: LiquidityData = {
         netLiquidity: Math.round(netLiquidityBillions * 100) / 100,
         netLiquidityWoW: Math.round(netLiqWoW * 100) / 100,
@@ -222,13 +303,14 @@ export async function GET() {
         netLiquidityHistory: nlHistory,
     };
 
+    // -- Build Market Structure --
     const hygQ = getQuote('HYG');
     const tltQ = getQuote('TLT');
     const spyQ = getQuote('SPY');
     const qqqQ = getQuote('QQQ');
     const iwmQ = getQuote('IWM');
-
     const rspQ = getQuote('RSP');
+
     const rspSpyRatio = spyQ.price ? Math.round((rspQ.price / spyQ.price) * 10000) / 10000 : 0;
     const rspSpyRatioChange = Math.round((rspQ.change - spyQ.change) * 100) / 100;
 
@@ -251,6 +333,7 @@ export async function GET() {
         trueBreadthSignal: trueBreadthSignal(rspSpyRatioChange),
     };
 
+    // -- Build Sentiment --
     const vixQ = getQuote('^VIX');
     const vvixQ = getQuote('^VVIX');
 
@@ -262,19 +345,52 @@ export async function GET() {
         spyDailyChange: Math.round(spyQ.change * 100) / 100,
     };
 
+    // -- V2: Build Defensive Assets --
+    const goldQ = getQuote('GC=F');
+    const dxyQ = getQuote('DX-Y.NYB');
+    const jpyQ = getQuote('JPY=X');
+
+    const goldFlightSig = goldFlightSignal(goldQ.change, spyQ.change);
+    const yenFlightSig = yenFlightSignal(jpyQ.change);
+
+    const defensive: DefensiveData = {
+        goldPrice: Math.round(goldQ.price * 100) / 100,
+        goldChange: Math.round(goldQ.change * 100) / 100,
+        dxyPrice: Math.round(dxyQ.price * 100) / 100,
+        dxyChange: Math.round(dxyQ.change * 100) / 100,
+        usdJpy: Math.round(jpyQ.price * 100) / 100,
+        jpyChange: Math.round(jpyQ.change * 100) / 100,
+        goldFlightSignal: goldFlightSig,
+        yenFlightSignal: yenFlightSig,
+    };
+
+    // -- V2: Calculate Defcon Level --
+    const allFlags: FlagEntry[] = [
+        { name: 'flagYieldStress', status: liquidity.yieldSignal },
+        { name: 'flagHygDivergence', status: marketStructure.divergenceSignal },
+        { name: 'flagNarrowBreadth', status: marketStructure.breadthSignal },
+        { name: 'flagTrueBreadth', status: marketStructure.trueBreadthSignal },
+        { name: 'flagVixElevated', status: sentiment.vixSignal },
+        { name: 'flagSmartHedging', status: sentiment.hedgingSignal },
+        { name: 'flagGoldFlight', status: goldFlightSig },
+        { name: 'flagYenSurge', status: yenFlightSig },
+        { name: 'flagQqqIwmGap', status: marketStructure.breadthSignal },
+    ];
+
+    const climate = calculateDefconLevel(allFlags);
+
+    // -- Build response --
     const response: MarketData = {
         liquidity,
         marketStructure,
         sentiment,
+        defensive,
+        climate,
         lastUpdated: new Date().toISOString(),
         errors,
     };
 
     // -- Save snapshot to Supabase (non-blocking) --
-    // -- Save snapshot to Supabase (non-blocking) --
-    // User requirement: Keep only two points per day:
-    // 1. Morning (~09:00 ET) - Pre-market
-    // 2. Afternoon (16:30 ET) - Post-close
     try {
         const { supabaseAdmin } = await import('@/lib/supabase-admin');
         if (supabaseAdmin) {
@@ -298,7 +414,6 @@ export async function GET() {
 
                 // If not in a saving window, skip
                 if (!windowType) {
-                    // console.log(`[Supabase] Skipping snapshot. Time ${hour}:${minute} ET is outside windows.`);
                     return;
                 }
 
@@ -310,10 +425,8 @@ export async function GET() {
                 const windowEnd = new Date(startOfDay);
 
                 if (windowType === 'morning') {
-                    // Check 00:00 to 12:00 for morning
                     windowEnd.setHours(12, 0, 0, 0);
                 } else {
-                    // Check 12:00 to 23:59 for afternoon
                     windowStart.setHours(12, 0, 0, 0);
                     windowEnd.setHours(23, 59, 59, 999);
                 }
@@ -325,7 +438,6 @@ export async function GET() {
                     .lte('created_at', windowEnd.toISOString());
 
                 if (count && count > 0) {
-                    // console.log(`[Supabase] Skipping snapshot. ${windowType} record already exists.`);
                     return;
                 }
 

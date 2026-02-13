@@ -21,9 +21,10 @@ const signalGlow: Record<SignalStatus, string> = {
 // ─── Props ─────────────────────────────────────────────────
 
 interface SignalCardProps {
-    title: string;
+    title?: string;
     titleExtra?: ReactNode;   // for InfoTooltip icon
-    value: string | number;
+    value?: string | number;
+    label?: string;           // alias for title (used in DefensiveAssetsPanel)
     subtitle?: string;
     signal: SignalStatus;
     signalLabel?: string;
@@ -32,6 +33,8 @@ interface SignalCardProps {
     suffix?: string;
     change?: number;          // if provided, show +/- badge
     className?: string;
+    compact?: boolean;        // V2: render just the signal dot
+    locale?: string;          // V2: for compact mode (unused, exists for compatibility)
 }
 
 // ─── Component ─────────────────────────────────────────────
@@ -40,6 +43,7 @@ export default function SignalCard({
     title,
     titleExtra,
     value,
+    label,
     subtitle,
     signal,
     signalLabel,
@@ -48,8 +52,24 @@ export default function SignalCard({
     suffix = '',
     change,
     className = '',
+    compact = false,
 }: SignalCardProps) {
     const color = signalColors[signal];
+    const displayTitle = title || label || '';
+    const displayValue = value ?? '';
+
+    // Compact mode: just show the signal dot
+    if (compact) {
+        return (
+            <div
+                className="w-2.5 h-2.5 rounded-full animate-pulse"
+                style={{
+                    backgroundColor: color,
+                    boxShadow: signalGlow[signal],
+                }}
+            />
+        );
+    }
 
     return (
         <div
@@ -58,7 +78,7 @@ export default function SignalCard({
             {/* Top row: title + signal dot */}
             <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-medium tracking-wider uppercase text-slate-500 dark:text-slate-400 flex items-center">
-                    {title}{titleExtra}
+                    {displayTitle}{titleExtra}
                 </span>
                 <div className="flex items-center gap-2">
                     {signalLabel && (
@@ -89,7 +109,7 @@ export default function SignalCard({
                         color: 'var(--foreground)',
                     }}
                 >
-                    {value}
+                    {displayValue}
                 </span>
                 {suffix && <span className="text-sm text-slate-500">{suffix}</span>}
 

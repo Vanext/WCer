@@ -128,7 +128,7 @@ async function main() {
 
     for (const sym of symbols) {
         const history = await fetchYahooHistory(sym);
-        history.forEach(h => {
+        history.forEach((h: { date: string; close: number }) => {
             const d = h.date;
             const existing = yahooMap.get(d) || {};
             existing[sym] = h.close;
