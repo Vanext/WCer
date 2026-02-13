@@ -96,11 +96,7 @@ export default function TrendCharts({ locale }: Props) {
                 </div>
                 <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-6 text-center">
                     <p className="text-sm text-slate-600">
-                        {error === 'Supabase not configured'
-                            ? (locale === 'zh'
-                                ? '📊 配置 Supabase 后即可查看历史趋势。请在 .env.local 中设置 SUPABASE_URL 和 SUPABASE_ANON_KEY。'
-                                : '📊 Configure Supabase to view historical trends. Set SUPABASE_URL and SUPABASE_ANON_KEY in .env.local.')
-                            : t.noHistory}
+                        {t.noHistory}
                     </p>
                 </div>
             </div>
