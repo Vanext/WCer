@@ -60,20 +60,20 @@ export default function InfoTooltip({ termKey, className = '' }: InfoTooltipProp
                 animation: 'tooltipFade 0.12s ease-out',
             }}
         >
-            <span className="block w-56 p-2 rounded-md border border-slate-700 bg-slate-900 shadow-xl shadow-black/50 text-left">
+            <span className="block w-56 p-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-slate-200/50 dark:shadow-black/50 text-left">
                 {/* Term name */}
-                <span className="block text-[11px] font-semibold text-blue-400 mb-1 leading-tight">
+                <span className="block text-[11px] font-semibold text-blue-500 dark:text-blue-400 mb-1 leading-tight">
                     {entry.term}
                 </span>
                 {/* What is it */}
                 <span className="block mb-1">
-                    <span className="block text-[9px] font-semibold text-slate-500 uppercase tracking-wider">📖 是什么</span>
-                    <span className="block text-[10px] text-slate-300 leading-snug">{entry.zhExplain}</span>
+                    <span className="block text-[9px] font-semibold text-slate-500 dark:text-slate-500 uppercase tracking-wider">📖 是什么</span>
+                    <span className="block text-[10px] text-slate-700 dark:text-slate-300 leading-snug">{entry.zhExplain}</span>
                 </span>
                 {/* Signal */}
                 <span className="block">
-                    <span className="block text-[9px] font-semibold text-slate-500 uppercase tracking-wider">🎯 指向性</span>
-                    <span className="block text-[10px] text-slate-300 leading-snug">{entry.zhSignal}</span>
+                    <span className="block text-[9px] font-semibold text-slate-500 dark:text-slate-500 uppercase tracking-wider">🎯 指向性</span>
+                    <span className="block text-[10px] text-slate-700 dark:text-slate-300 leading-snug">{entry.zhSignal}</span>
                 </span>
             </span>
         </span>,

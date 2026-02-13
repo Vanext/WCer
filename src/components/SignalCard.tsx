@@ -53,11 +53,11 @@ export default function SignalCard({
 
     return (
         <div
-            className={`relative overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70 backdrop-blur-sm p-4 transition-all duration-300 hover:border-slate-700 hover:bg-slate-900/90 ${className}`}
+            className={`relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 backdrop-blur-sm p-4 transition-all duration-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/90 ${className}`}
         >
             {/* Top row: title + signal dot */}
             <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-medium tracking-wider uppercase text-slate-400 flex items-center">
+                <span className="text-xs font-medium tracking-wider uppercase text-slate-500 dark:text-slate-400 flex items-center">
                     {title}{titleExtra}
                 </span>
                 <div className="flex items-center gap-2">
@@ -81,12 +81,12 @@ export default function SignalCard({
 
             {/* Value */}
             <div className="flex items-baseline gap-2">
-                {prefix && <span className="text-sm text-slate-500">{prefix}</span>}
+                {prefix && <span className="text-sm text-slate-500 dark:text-slate-500">{prefix}</span>}
                 <span
                     className="text-2xl font-bold tracking-tight"
                     style={{
                         fontFamily: '"JetBrains Mono", "SF Mono", "Fira Code", monospace',
-                        color: '#e2e8f0',
+                        color: 'var(--foreground)',
                     }}
                 >
                     {value}

@@ -46,27 +46,27 @@ export default function LiquidityPanel({ data, locale }: Props) {
 
             {/* Breakdown: Fed BS, TGA, RRP */}
             <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-3">
                     <span className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 flex items-center">
                         {t.fedBs}<InfoTooltip termKey="fedBalanceSheet" />
                     </span>
-                    <p className="text-sm font-mono font-semibold text-slate-300">
+                    <p className="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300">
                         ${(data.fedBalanceSheet / 1000).toFixed(2)}T
                     </p>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-3">
                     <span className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 flex items-center">
                         {t.tga}<InfoTooltip termKey="tga" />
                     </span>
-                    <p className="text-sm font-mono font-semibold text-slate-300">
+                    <p className="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300">
                         ${data.tga.toFixed(0)}B
                     </p>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-3">
                     <span className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 flex items-center">
                         {t.rrp}<InfoTooltip termKey="rrp" />
                     </span>
-                    <p className="text-sm font-mono font-semibold text-slate-300">
+                    <p className="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300">
                         ${data.reverseRepo.toFixed(0)}B
                     </p>
                 </div>

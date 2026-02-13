@@ -6,6 +6,7 @@ import LiquidityPanel from './LiquidityPanel';
 import MarketStructurePanel from './MarketStructurePanel';
 import SentimentPanel from './SentimentPanel';
 import TrendCharts from './TrendCharts';
+import { ThemeToggle } from './ThemeToggle';
 import type { MarketData, Locale } from '@/lib/types';
 import { dict } from '@/lib/i18n';
 
@@ -86,12 +87,12 @@ export default function Dashboard() {
                 : 'from-emerald-900/20 to-transparent';
 
     return (
-        <div className="min-h-screen bg-slate-950 text-slate-100">
+        <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-300">
             {/* Top signal strip */}
             <div className={`h-1 bg-gradient-to-r ${signalBarColor}`} />
 
             {/* Header */}
-            <header className="border-b border-slate-800/60 bg-slate-950/90 backdrop-blur-md sticky top-0 z-50">
+            <header className="border-b border-slate-200 dark:border-slate-800/60 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md sticky top-0 z-50 transition-colors duration-300">
                 <div className="max-w-[1600px] mx-auto px-4 py-3 flex items-center justify-between">
                     {/* Left: branding */}
                     <div className="flex items-center gap-3">
@@ -125,22 +126,25 @@ export default function Dashboard() {
                         <button
                             onClick={fetchData}
                             disabled={loading}
-                            className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/50 hover:bg-slate-700/50 transition-colors disabled:opacity-50"
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors disabled:opacity-50"
                             title={t.refresh}
                         >
-                            <RefreshCw className={`w-3.5 h-3.5 text-slate-400 ${loading ? 'animate-spin' : ''}`} />
+                            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 ${loading ? 'animate-spin' : ''}`} />
                         </button>
 
                         {/* Language toggle */}
                         <button
                             onClick={toggleLocale}
-                            className="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-700 bg-slate-800/50 hover:bg-slate-700/50 transition-colors text-xs"
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors text-xs"
                         >
-                            <Globe className="w-3 h-3 text-slate-400" />
-                            <span className="text-slate-300 font-medium">
+                            <Globe className="w-3 h-3 text-slate-500 dark:text-slate-400" />
+                            <span className="text-slate-700 dark:text-slate-300 font-medium">
                                 {locale === 'en' ? '中文' : 'EN'}
                             </span>
                         </button>
+
+                        {/* Theme Toggle */}
+                        <ThemeToggle />
                     </div>
                 </div>
             </header>
@@ -148,7 +152,7 @@ export default function Dashboard() {
             {/* Errors banner */}
             {data?.errors && data.errors.length > 0 && (
                 <div className="max-w-[1600px] mx-auto px-4 pt-3">
-                    <div className="rounded-lg border border-amber-800/50 bg-amber-950/20 p-2 text-[10px] text-amber-400">
+                    <div className="rounded-lg border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/20 p-2 text-[10px] text-amber-600 dark:text-amber-400">
                         ⚠️ Partial errors: {data.errors.join('; ')}
                     </div>
                 </div>
@@ -159,18 +163,18 @@ export default function Dashboard() {
                 {loading && !data ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="text-center">
-                            <RefreshCw className="w-8 h-8 text-blue-400 animate-spin mx-auto mb-3" />
-                            <p className="text-sm text-slate-400">{t.loading}</p>
+                            <RefreshCw className="w-8 h-8 text-blue-500 dark:text-blue-400 animate-spin mx-auto mb-3" />
+                            <p className="text-sm text-slate-500 dark:text-slate-400">{t.loading}</p>
                         </div>
                     </div>
                 ) : error && !data ? (
                     <div className="flex items-center justify-center h-64">
                         <div className="text-center">
-                            <p className="text-red-400 text-sm">{t.error}</p>
-                            <p className="text-[10px] text-slate-600 mt-1">{error}</p>
+                            <p className="text-red-500 dark:text-red-400 text-sm">{t.error}</p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-600 mt-1">{error}</p>
                             <button
                                 onClick={fetchData}
-                                className="mt-3 px-3 py-1 text-xs rounded border border-slate-700 hover:bg-slate-800"
+                                className="mt-3 px-3 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
                             >
                                 {t.refresh}
                             </button>
@@ -196,12 +200,12 @@ export default function Dashboard() {
             </main>
 
             {/* Footer */}
-            <footer className="border-t border-slate-800/40 mt-auto">
+            <footer className="border-t border-slate-200 dark:border-slate-800/40 mt-auto transition-colors duration-300">
                 <div className="max-w-[1600px] mx-auto px-4 py-3 flex items-center justify-between">
-                    <p className="text-[10px] text-slate-700">
+                    <p className="text-[10px] text-slate-500 dark:text-slate-700">
                         Smart Money Dashboard • Data: FRED API + Yahoo Finance
                     </p>
-                    <p className="text-[10px] text-slate-700">
+                    <p className="text-[10px] text-slate-500 dark:text-slate-700">
                         {locale === 'zh' ? '灵感来源: Bridgewater 全天候策略' : 'Inspired by Bridgewater All-Weather'}
                     </p>
                 </div>

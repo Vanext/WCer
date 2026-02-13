@@ -78,10 +78,10 @@ export default function TrendCharts({ locale }: Props) {
 
     if (loading) {
         return (
-            <div className="mt-8 border-t border-slate-800/60 pt-6">
+            <div className="mt-8 border-t border-slate-200 dark:border-slate-800/60 pt-6">
                 <div className="flex items-center gap-2 mb-4">
-                    <TrendingUp className="w-4 h-4 text-slate-500 animate-pulse" />
-                    <span className="text-sm text-slate-500">{t.loading}</span>
+                    <TrendingUp className="w-4 h-4 text-slate-400 dark:text-slate-500 animate-pulse" />
+                    <span className="text-sm text-slate-500 dark:text-slate-400">{t.loading}</span>
                 </div>
             </div>
         );
@@ -89,13 +89,13 @@ export default function TrendCharts({ locale }: Props) {
 
     if (error || data.length === 0) {
         return (
-            <div className="mt-8 border-t border-slate-800/60 pt-6">
+            <div className="mt-8 border-t border-slate-200 dark:border-slate-800/60 pt-6">
                 <div className="flex items-center gap-2 mb-4">
-                    <TrendingUp className="w-4 h-4 text-slate-600" />
-                    <h2 className="text-sm font-semibold text-slate-500">{t.trendTitle}</h2>
+                    <TrendingUp className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                    <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t.trendTitle}</h2>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-6 text-center">
-                    <p className="text-sm text-slate-600">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/30 p-6 text-center">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                         {t.noHistory}
                     </p>
                 </div>
@@ -104,14 +104,14 @@ export default function TrendCharts({ locale }: Props) {
     }
 
     return (
-        <div className="mt-8 border-t border-slate-800/60 pt-6">
+        <div className="mt-8 border-t border-slate-200 dark:border-slate-800/60 pt-6">
             {/* Header + range toggle */}
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-blue-400" />
+                    <TrendingUp className="w-4 h-4 text-blue-500 dark:text-blue-400" />
                     <div>
-                        <h2 className="text-sm font-semibold text-slate-300">{t.trendTitle}</h2>
-                        <p className="text-[10px] text-slate-600">{t.trendSubtitle}</p>
+                        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t.trendTitle}</h2>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">{t.trendSubtitle}</p>
                     </div>
                 </div>
 
@@ -122,8 +122,8 @@ export default function TrendCharts({ locale }: Props) {
                             key={d}
                             onClick={() => setRange(d)}
                             className={`px-2 py-1 text-[10px] rounded border transition-colors ${range === d
-                                ? 'border-blue-500 bg-blue-500/20 text-blue-400'
-                                : 'border-slate-700 bg-slate-800/50 text-slate-500 hover:text-slate-400'
+                                ? 'border-blue-500 bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 text-slate-500 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-400'
                                 }`}
                         >
                             {d === 30 ? t.range30d : d === 60 ? t.range60d : t.range90d}
@@ -159,9 +159,9 @@ export default function TrendCharts({ locale }: Props) {
                     return (
                         <div
                             key={cfg.key}
-                            className="rounded-xl border border-slate-800 bg-slate-900/50 p-4"
+                            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-4 shadow-sm dark:shadow-none"
                         >
-                            <p className="text-[11px] font-medium text-slate-400 mb-3 uppercase tracking-wider">
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-3 uppercase tracking-wider">
                                 {label}
                             </p>
                             <div className="h-40">
@@ -174,30 +174,30 @@ export default function TrendCharts({ locale }: Props) {
                                                     <stop offset="100%" stopColor={cfg.color} stopOpacity={0} />
                                                 </linearGradient>
                                             </defs>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                                            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                                             <XAxis
                                                 dataKey="date"
                                                 ticks={uniqueDateTicks}
                                                 tickFormatter={formatDate}
-                                                tick={{ fontSize: 9, fill: '#475569' }}
-                                                axisLine={{ stroke: '#1e293b' }}
+                                                tick={{ fontSize: 9, fill: 'var(--text-secondary)' }}
+                                                axisLine={{ stroke: 'var(--chart-grid)' }}
                                                 tickLine={false}
                                                 minTickGap={30}
                                             />
                                             <YAxis
                                                 domain={['dataMin', 'dataMax']}
-                                                tick={{ fontSize: 9, fill: '#475569' }}
+                                                tick={{ fontSize: 9, fill: 'var(--text-secondary)' }}
                                                 axisLine={false}
                                                 tickLine={false}
                                                 width={50}
                                             />
                                             <Tooltip
                                                 contentStyle={{
-                                                    backgroundColor: '#0f172a',
-                                                    border: '1px solid #334155',
+                                                    backgroundColor: 'var(--bg-card)',
+                                                    border: '1px solid var(--border-subtle)',
                                                     borderRadius: '8px',
                                                     fontSize: '11px',
-                                                    color: '#e2e8f0',
+                                                    color: 'var(--foreground)',
                                                 }}
                                                 labelFormatter={formatDateTime}
                                                 formatter={(value: number) => [value.toFixed(2), label]}
@@ -213,30 +213,30 @@ export default function TrendCharts({ locale }: Props) {
                                         </AreaChart>
                                     ) : (
                                         <LineChart data={chartData}>
-                                            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                                            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
                                             <XAxis
                                                 dataKey="date"
                                                 ticks={uniqueDateTicks}
                                                 tickFormatter={formatDate}
-                                                tick={{ fontSize: 9, fill: '#475569' }}
-                                                axisLine={{ stroke: '#1e293b' }}
+                                                tick={{ fontSize: 9, fill: 'var(--text-secondary)' }}
+                                                axisLine={{ stroke: 'var(--chart-grid)' }}
                                                 tickLine={false}
                                                 minTickGap={30}
                                             />
                                             <YAxis
                                                 domain={['dataMin', 'dataMax']}
-                                                tick={{ fontSize: 9, fill: '#475569' }}
+                                                tick={{ fontSize: 9, fill: 'var(--text-secondary)' }}
                                                 axisLine={false}
                                                 tickLine={false}
                                                 width={50}
                                             />
                                             <Tooltip
                                                 contentStyle={{
-                                                    backgroundColor: '#0f172a',
-                                                    border: '1px solid #334155',
+                                                    backgroundColor: 'var(--bg-card)',
+                                                    border: '1px solid var(--border-subtle)',
                                                     borderRadius: '8px',
                                                     fontSize: '11px',
-                                                    color: '#e2e8f0',
+                                                    color: 'var(--foreground)',
                                                 }}
                                                 labelFormatter={formatDateTime}
                                                 formatter={(value: number) => [value.toFixed(2), label]}

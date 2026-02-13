@@ -42,9 +42,9 @@ export default function MarketStructurePanel({ data, locale }: Props) {
 
             {/* Price cards: HYG, TLT, SPY */}
             <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-3">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">HYG</p>
-                    <p className="text-sm font-mono font-semibold text-slate-300">
+                    <p className="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300">
                         ${data.hygPrice.toFixed(2)}
                     </p>
                     <p
@@ -54,17 +54,17 @@ export default function MarketStructurePanel({ data, locale }: Props) {
                         {data.hygChange >= 0 ? '+' : ''}{data.hygChange.toFixed(2)}%
                     </p>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-3">
                     <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">TLT</p>
-                    <p className="text-sm font-mono font-semibold text-slate-300">
+                    <p className="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300">
                         ${data.tltPrice.toFixed(2)}
                     </p>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-3">
                     <span className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 flex items-center">
                         SPY<InfoTooltip termKey="spy" />
                     </span>
-                    <p className="text-sm font-mono font-semibold text-slate-300">
+                    <p className="text-sm font-mono font-semibold text-slate-700 dark:text-slate-300">
                         ${data.spyPrice.toFixed(2)}
                     </p>
                     <p
@@ -78,13 +78,13 @@ export default function MarketStructurePanel({ data, locale }: Props) {
 
             {/* Divergence alert */}
             {data.divergenceSignal !== 'green' && (
-                <div className="rounded-lg border border-amber-800/50 bg-amber-950/20 p-3 flex items-center gap-2">
+                <div className="rounded-lg border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/20 p-3 flex items-center gap-2">
                     <span className="text-amber-500 text-lg">⚠️</span>
                     <div>
-                        <span className="text-xs font-semibold text-amber-400 flex items-center">
+                        <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center">
                             {t.divergence}<InfoTooltip termKey="divergence" />
                         </span>
-                        <span className="text-[10px] text-amber-500/80 block">{t.divergenceDesc}</span>
+                        <span className="text-[10px] text-amber-600/80 dark:text-amber-500/80 block">{t.divergenceDesc}</span>
                     </div>
                 </div>
             )}
