@@ -34,7 +34,7 @@ const CHART_CONFIGS = [
     { key: 'rsp_spy_ratio', color: '#ec4899', labelEn: 'RSP/SPY Ratio', labelZh: 'RSP/SPY 广度' },
 ] as const;
 
-type RangeOption = 30 | 60 | 90;
+type RangeOption = 30 | 60 | 90 | 180 | 360;
 
 export default function TrendCharts({ locale }: Props) {
     const [data, setData] = useState<HistoryPoint[]>([]);
@@ -117,7 +117,7 @@ export default function TrendCharts({ locale }: Props) {
 
                 {/* Range buttons */}
                 <div className="flex gap-1">
-                    {([30, 60, 90] as RangeOption[]).map((d) => (
+                    {([30, 60, 90, 180, 360] as RangeOption[]).map((d) => (
                         <button
                             key={d}
                             onClick={() => setRange(d)}
@@ -126,7 +126,7 @@ export default function TrendCharts({ locale }: Props) {
                                 : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50 text-slate-500 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-400'
                                 }`}
                         >
-                            {d === 30 ? t.range30d : d === 60 ? t.range60d : t.range90d}
+                            {d === 30 ? t.range30d : d === 60 ? t.range60d : d === 90 ? t.range90d : d === 180 ? t.range180d : t.range360d}
                         </button>
                     ))}
                 </div>

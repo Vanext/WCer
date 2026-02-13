@@ -72,6 +72,8 @@ export const dict = {
         range30d: '30D',
         range60d: '60D',
         range90d: '90D',
+        range180d: '180D',
+        range360d: '360D',
         noHistory: 'No historical data yet. Data will accumulate over time.',
 
         // Flag names (V2)
@@ -154,6 +156,8 @@ export const dict = {
         range30d: '30天',
         range60d: '60天',
         range90d: '90天',
+        range180d: '180天',
+        range360d: '360天',
         noHistory: '暂无历史数据。数据将随时间积累。',
 
         // Flag names (V2)
