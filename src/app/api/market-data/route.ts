@@ -464,20 +464,7 @@ export async function GET() {
         yenFlightSignal: yenFlightSig,
     };
 
-    // ── V2: Defcon Level ──
-    const allFlags: FlagEntry[] = [
-        { name: 'flagYieldStress', status: liquidity.yieldSignal },
-        { name: 'flagHygDivergence', status: marketStructure.divergenceSignal },
-        { name: 'flagNarrowBreadth', status: marketStructure.breadthSignal },
-        { name: 'flagTrueBreadth', status: marketStructure.trueBreadthSignal },
-        { name: 'flagVixElevated', status: sentiment.vixSignal },
-        { name: 'flagSmartHedging', status: sentiment.hedgingSignal },
-        { name: 'flagGoldFlight', status: goldFlightSig },
-        { name: 'flagYenSurge', status: yenFlightSig },
-        { name: 'flagQqqIwmGap', status: marketStructure.breadthSignal },
-    ];
 
-    const climate = calculateDefconLevel(allFlags);
 
     // ─── Phase 15: Historical Context & Signals ───
     let netLiqPct = 50;
@@ -556,6 +543,23 @@ export async function GET() {
     liquidity.netLiquidityPercentile = netLiqPct;
     marketStructure.hygTltRatioPercentile = hygTltPct;
     marketStructure.rspSpyRatioPercentile = rspSpyPct;
+
+    // ── V2/V3: Defcon Level (Calculated AFTER all signals) ──
+    const allFlags: FlagEntry[] = [
+        { name: 'flagYieldStress', status: liquidity.yieldSignal },
+        { name: 'flagHygDivergence', status: marketStructure.divergenceSignal },
+        { name: 'flagNarrowBreadth', status: marketStructure.breadthSignal },
+        { name: 'flagTrueBreadth', status: marketStructure.trueBreadthSignal },
+        { name: 'flagVixElevated', status: sentiment.vixSignal },
+        { name: 'flagSmartHedging', status: sentiment.hedgingSignal },
+        { name: 'flagGoldFlight', status: goldFlightSig },
+        { name: 'flagYenSurge', status: yenFlightSig },
+        // Phase 15 New Flags
+        { name: 'flagNetLiquidityStress', status: liquidity.netLiquiditySignal ?? 'green' }, // <15th %ile
+        { name: 'flagCreditStress', status: marketStructure.hygTltSignal ?? 'green' },       // <5th %ile
+    ];
+
+    const climate = calculateDefconLevel(allFlags);
 
     // ── Build response ──
     const response: MarketData = {
