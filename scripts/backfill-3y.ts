@@ -220,6 +220,22 @@ async function main() {
     console.log(`📦 Generated ${snapshots.length} daily snapshots.`);
 
     // 4. Batch Insert
+    console.log('🧹 Clearing old data in range...');
+    if (snapshots.length > 0) {
+        const firstDate = snapshots[0].created_at;
+        const lastDate = snapshots[snapshots.length - 1].created_at;
+        const { error: delError } = await supabase
+            .from('market_snapshots')
+            .delete()
+            .gte('created_at', firstDate)
+            .lte('created_at', lastDate);
+
+        if (delError) {
+            console.error('❌ Delete failed:', delError.message);
+            process.exit(1);
+        }
+    }
+
     const BATCH_SIZE = 100;
     for (let i = 0; i < snapshots.length; i += BATCH_SIZE) {
         const batch = snapshots.slice(i, i + BATCH_SIZE);

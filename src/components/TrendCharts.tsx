@@ -68,6 +68,10 @@ export default function TrendCharts({ locale }: Props) {
     // Format dates for X axis
     const formatDate = (dateStr: string) => {
         const d = new Date(dateStr);
+        if (range > 365) {
+            // For 3Y view, show YY/MM (e.g. 23/03)
+            return `${d.getFullYear().toString().slice(2)}/${(d.getMonth() + 1).toString().padStart(2, '0')}`;
+        }
         return `${d.getMonth() + 1}/${d.getDate()}`;
     };
 
