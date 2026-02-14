@@ -45,30 +45,30 @@ interface YahooQuote {
 async function fetchYahooQuotes(symbols: string[]): Promise<Record<string, YahooQuote>> {
     const result: Record<string, YahooQuote> = {};
 
-    // Strategy 1: Yahoo v8 spark API (batch, public)
+    // Strategy 1: Yahoo v7 quote API (batch, public) — MORE RELIABLE than spark
     try {
         const symbolList = symbols.join(',');
-        const url = `https://query1.finance.yahoo.com/v8/finance/spark?symbols=${encodeURIComponent(symbolList)}&range=5d&interval=1d`;
+        const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbolList)}`;
         const res = await fetch(url, {
             headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+            next: { revalidate: 30 }, // cache briefly
         });
 
         if (res.ok) {
             const data = await res.json();
-            const sparkData = data.spark?.result || [];
-            for (const item of sparkData) {
-                const sym: string = item.symbol;
-                const closes: (number | null)[] = item.response?.[0]?.indicators?.quote?.[0]?.close || [];
-                const valid = closes.filter((v): v is number => v !== null && v !== undefined);
-                const price = valid.length > 0 ? valid[valid.length - 1] : 0;
-                const prevClose = valid.length > 1 ? valid[valid.length - 2] : price;
-                const change = prevClose !== 0 ? ((price - prevClose) / prevClose) * 100 : 0;
+            const quotes = data.quoteResponse?.result || [];
+            for (const q of quotes) {
+                const sym: string = q.symbol;
+                const price = q.regularMarketPrice || 0;
+                const prevClose = q.regularMarketPreviousClose || 0;
+                const change = q.regularMarketChangePercent || 0;
+                // Note: Yahoo v7 returns changePercent as e.g. -1.27 (meaning -1.27%)
                 result[sym] = { price, change, prevClose };
             }
             if (Object.keys(result).length >= symbols.length * 0.5) return result;
         }
-    } catch {
-        // fallback
+    } catch (e) {
+        console.error('Yahoo Quote API error:', e);
     }
 
     // Strategy 2: Yahoo v8 chart API (individual)
