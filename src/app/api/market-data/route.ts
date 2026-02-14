@@ -187,7 +187,9 @@ function divergenceSignal(hygChange: number, spyChange: number): SignalStatus {
 }
 
 function breadthSignal(qqqChange: number, iwmChange: number): SignalStatus {
-    const gap = Math.abs(qqqChange - iwmChange);
+    // We only care if QQQ is significantly OUTPERFORMING IWM (Narrow Breadth)
+    // If IWM is outperforming (Rotation), that is generally healthy.
+    const gap = qqqChange - iwmChange;
     if (gap > 2) return 'red';
     if (gap > 1) return 'yellow';
     return 'green';

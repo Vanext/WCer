@@ -16,7 +16,7 @@ export async function GET(request: Request) {
 
     // Parse range from query params (default 30 days)
     const { searchParams } = new URL(request.url);
-    const days = Math.min(parseInt(searchParams.get('days') || '30', 10), 400);
+    const days = Math.min(parseInt(searchParams.get('days') || '30', 10), 1200);
     const since = new Date();
     since.setDate(since.getDate() - days);
 

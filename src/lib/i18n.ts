@@ -28,7 +28,7 @@ export const dict = {
         divergence: 'Divergence Risk',
         divergenceDesc: 'HYG falling while SPY rising',
         breadth: 'Market Breadth',
-        breadthDesc: 'QQQ vs IWM — narrow if divergent',
+        breadthDesc: 'QQQ significantly > IWM = Narrow Breadth',
         trueBreadth: 'True Breadth (RSP/SPY)',
         trueBreadthDesc: 'Equal-weight vs Cap-weight — declining = narrow breadth',
 
@@ -74,6 +74,7 @@ export const dict = {
         range90d: '90D',
         range180d: '180D',
         range360d: '360D',
+        range3y: '3Y',
         noHistory: 'No historical data yet. Data will accumulate over time.',
 
         // Flag names (V2)
@@ -112,7 +113,7 @@ export const dict = {
         divergence: '背离风险',
         divergenceDesc: 'HYG下跌而SPY上涨',
         breadth: '市场广度',
-        breadthDesc: 'QQQ vs IWM — 分化越大广度越窄',
+        breadthDesc: 'QQQ大幅跑赢IWM = 广度收窄',
         trueBreadth: '真实广度 (RSP/SPY)',
         trueBreadthDesc: '等权重 vs 市值加权 — 比值下降=广度收窄',
 
@@ -158,6 +159,7 @@ export const dict = {
         range90d: '90天',
         range180d: '180天',
         range360d: '360天',
+        range3y: '3年',
         noHistory: '暂无历史数据。数据将随时间积累。',
 
         // Flag names (V2)
