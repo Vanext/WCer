@@ -37,8 +37,13 @@ export default function LiquidityPanel({ data, locale }: Props) {
                 title={t.netLiquidity}
                 titleExtra={<InfoTooltip termKey="netLiquidity" />}
                 value={formatBillions(data.netLiquidity)}
-                signal={data.netLiquidityWoW >= 0 ? 'green' : 'yellow'}
-                signalLabel={data.netLiquidityWoW >= 0 ? t.signalGreen : t.signalYellow}
+                signal={data.netLiquiditySignal || (data.netLiquidityWoW >= 0 ? 'green' : 'yellow')}
+                signalLabel={
+                    data.netLiquiditySignal === 'red' ? t.signalRed :
+                        data.netLiquiditySignal === 'green' ? t.signalGreen :
+                            (data.netLiquidityWoW >= 0 ? t.signalGreen : t.signalYellow)
+                }
+                percentile={data.netLiquidityPercentile}
                 change={data.netLiquidityWoW}
                 suffix={`${t.wow}`}
                 sparklineData={data.netLiquidityHistory}

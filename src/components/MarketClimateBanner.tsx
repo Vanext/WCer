@@ -2,15 +2,16 @@
 
 import React from 'react';
 import { Shield, AlertTriangle, TrendingDown, CheckCircle2 } from 'lucide-react';
-import type { MarketClimate, Locale } from '@/lib/types';
+import type { MarketClimate, MarketAlert, Locale } from '@/lib/types';
 import { dict } from '@/lib/i18n';
 
 interface Props {
     climate: MarketClimate;
+    alerts?: MarketAlert[];
     locale: Locale;
 }
 
-export default function MarketClimateBanner({ climate, locale }: Props) {
+export default function MarketClimateBanner({ climate, alerts, locale }: Props) {
     const t = dict[locale];
 
     // Defcon visual config
@@ -65,16 +66,16 @@ export default function MarketClimateBanner({ climate, locale }: Props) {
     const trafficLight = (
         <div className="flex gap-1.5 items-center">
             <div className={`w-3 h-3 rounded-full transition-all duration-500 ${climate.condition === 'risk-on'
-                    ? 'bg-emerald-500 shadow-lg shadow-emerald-500/50 animate-signal-pulse'
-                    : 'bg-emerald-500/20 dark:bg-emerald-500/10'
+                ? 'bg-emerald-500 shadow-lg shadow-emerald-500/50 animate-signal-pulse'
+                : 'bg-emerald-500/20 dark:bg-emerald-500/10'
                 }`} />
             <div className={`w-3 h-3 rounded-full transition-all duration-500 ${climate.condition === 'caution'
-                    ? 'bg-amber-500 shadow-lg shadow-amber-500/50 animate-signal-pulse'
-                    : 'bg-amber-500/20 dark:bg-amber-500/10'
+                ? 'bg-amber-500 shadow-lg shadow-amber-500/50 animate-signal-pulse'
+                : 'bg-amber-500/20 dark:bg-amber-500/10'
                 }`} />
             <div className={`w-3 h-3 rounded-full transition-all duration-500 ${climate.condition === 'risk-off'
-                    ? 'bg-red-500 shadow-lg shadow-red-500/50 animate-signal-pulse'
-                    : 'bg-red-500/20 dark:bg-red-500/10'
+                ? 'bg-red-500 shadow-lg shadow-red-500/50 animate-signal-pulse'
+                : 'bg-red-500/20 dark:bg-red-500/10'
                 }`} />
         </div>
     );
@@ -133,8 +134,8 @@ export default function MarketClimateBanner({ climate, locale }: Props) {
                                     <span
                                         key={label}
                                         className={`px-1.5 py-0.5 rounded text-[9px] font-medium ${isRed
-                                                ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'
-                                                : 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
+                                            ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'
+                                            : 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400'
                                             }`}
                                     >
                                         {label}
@@ -145,6 +146,38 @@ export default function MarketClimateBanner({ climate, locale }: Props) {
                     )}
                 </div>
             </div>
-        </div>
+
+
+            {/* Phase 15: Active Alerts Section */}
+            {
+                alerts && alerts.length > 0 && (
+                    <div className="mt-4 space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                        {alerts.map(alert => (
+                            <div key={alert.id} className={`rounded-lg p-3 flex items-start gap-3 ${alert.severity === 'red'
+                                ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'
+                                : 'bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800'
+                                }`}>
+                                <AlertTriangle className={`w-5 h-5 shrink-0 ${alert.severity === 'red' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
+                                    }`} />
+                                <div>
+                                    <h4 className={`text-sm font-bold ${alert.severity === 'red' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'
+                                        }`}>
+                                        {locale === 'zh' ? alert.titleZh : alert.title}
+                                    </h4>
+                                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                                        {locale === 'zh' ? alert.messageZh : alert.message}
+                                        {alert.durationDays && (
+                                            <span className="opacity-75 block mt-0.5">
+                                                ({locale === 'zh' ? `已持续 ${alert.durationDays} 天` : `Active for ${alert.durationDays} days`})
+                                            </span>
+                                        )}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )
+            }
+        </div >
     );
 }

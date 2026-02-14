@@ -11,7 +11,7 @@ import { NextResponse } from 'next/server';
 import type {
     LiquidityData, MarketStructureData, SentimentData,
     DefensiveData, MarketClimate, MarketData,
-    DataPoint, SignalStatus,
+    DataPoint, SignalStatus, MarketAlert,
 } from '@/lib/types';
 
 // ─── Shared Quote Interface ────────────────────────────────
@@ -290,6 +290,30 @@ function calculateDefconLevel(flags: FlagEntry[]): MarketClimate {
     };
 }
 
+// ─── Phase 15: Helper Functions ────────────────────────────
+
+function calculatePercentile(current: number, history: number[]): number {
+    if (!history.length) return 50;
+    const sorted = [...history].sort((a, b) => a - b);
+    const index = sorted.findIndex(v => v >= current);
+    if (index === -1) return 100; // current is highest
+    return Math.round((index / sorted.length) * 100);
+}
+
+function linearRegressionSlope(values: number[]): number {
+    const n = values.length;
+    if (n < 2) return 0;
+    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+    for (let i = 0; i < n; i++) {
+        sumX += i;
+        sumY += values[i];
+        sumXY += i * values[i];
+        sumXX += i * i;
+    }
+    const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+    return slope;
+}
+
 // ─── Main handler ──────────────────────────────────────────
 
 export async function GET() {
@@ -455,6 +479,84 @@ export async function GET() {
 
     const climate = calculateDefconLevel(allFlags);
 
+    // ─── Phase 15: Historical Context & Signals ───
+    let netLiqPct = 50;
+    let hygTltPct = 50;
+    let rspSpyPct = 50;
+    const activeAlerts: MarketAlert[] = [];
+
+    try {
+        // Fetch 3 years of history (blocking)
+        const { supabaseAdmin } = await import('@/lib/supabase-admin');
+        if (supabaseAdmin) {
+            const { data } = await supabaseAdmin
+                .from('market_snapshots')
+                .select('net_liquidity, hyg_tlt_ratio, rsp_spy_ratio, spy_price, created_at')
+                .order('created_at', { ascending: false })
+                .limit(800);
+
+            if (data && data.length > 0) {
+                // 1. Percentiles
+                const netLiqArr = data.map(d => d.net_liquidity).filter(v => v !== null);
+                const hygTltArr = data.map(d => d.hyg_tlt_ratio).filter(v => v !== null);
+                const rspSpyArr = data.map(d => d.rsp_spy_ratio).filter(v => v !== null);
+
+                netLiqPct = calculatePercentile(liquidity.netLiquidity, netLiqArr);
+                hygTltPct = calculatePercentile(marketStructure.hygTltRatio, hygTltArr);
+                rspSpyPct = calculatePercentile(marketStructure.rspSpyRatio, rspSpyArr);
+
+                // ─── 2. Signal Logic based on Percentiles ───
+
+                // Liquidity Water Level
+                if (netLiqPct < 15) liquidity.netLiquiditySignal = 'red';
+                else if (netLiqPct < 35) liquidity.netLiquiditySignal = 'yellow';
+                else liquidity.netLiquiditySignal = 'green';
+
+                // HYG/TLT (Risk Appetite)
+                if (hygTltPct > 95) marketStructure.hygTltSignal = 'yellow'; // Euphoria/Overextended
+                else if (hygTltPct < 5) marketStructure.hygTltSignal = 'red'; // Panic
+                else marketStructure.hygTltSignal = 'green';
+
+                // True Breadth (Percentile Override)
+                if (rspSpyPct < 10) {
+                    marketStructure.trueBreadthSignal = 'red';
+                }
+
+                // ─── 3. Divergence Logic (Liquidity vs SPY) ───
+                // Need ~20 days of aligned data
+                const lookback = 20;
+                if (data.length >= lookback) {
+                    const recent = data.slice(0, lookback).reverse(); // Oldest to Newest
+                    const spyPrices = recent.map(d => d.spy_price);
+                    const netLiqs = recent.map(d => d.net_liquidity);
+
+                    const spySlope = linearRegressionSlope(spyPrices);
+                    const nlSlope = linearRegressionSlope(netLiqs);
+
+                    // SPY Up, NetLiq Down
+                    if (spySlope > 0.5 && nlSlope < -0.5) { // Thresholds need tuning
+                        activeAlerts.push({
+                            id: 'divergence-netliq',
+                            severity: 'red',
+                            title: 'Liquidity Divergence',
+                            titleZh: '净流动性顶背离',
+                            message: 'SPY rising while Net Liquidity falling (20d trend)',
+                            messageZh: '美股上涨但净流动性持续下降（20日趋势）',
+                            durationDays: 20
+                        });
+                    }
+                }
+            }
+        }
+    } catch (e) {
+        console.error('History/Signal error:', e);
+    }
+
+    // Update Data with Percentiles
+    liquidity.netLiquidityPercentile = netLiqPct;
+    marketStructure.hygTltRatioPercentile = hygTltPct;
+    marketStructure.rspSpyRatioPercentile = rspSpyPct;
+
     // ── Build response ──
     const response: MarketData = {
         liquidity,
@@ -462,6 +564,7 @@ export async function GET() {
         sentiment,
         defensive,
         climate,
+        activeAlerts,
         lastUpdated: new Date().toISOString(),
         errors,
     };

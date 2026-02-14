@@ -12,6 +12,7 @@ export interface DataPoint {
 }
 
 /** Dimension A: Liquidity */
+// ... (existing)
 export interface LiquidityData {
     netLiquidity: number;           // in billions USD
     netLiquidityWoW: number;        // week-over-week change in billions
@@ -21,6 +22,8 @@ export interface LiquidityData {
     yield10Y: number;               // US 10-Year yield %
     yieldSignal: SignalStatus;      // red if > 4.5, yellow if > 4.2
     netLiquidityHistory: DataPoint[];
+    netLiquidityPercentile?: number; // 0-100, 3-year rank
+    netLiquiditySignal?: SignalStatus; // Phase 15: based on percentile
 }
 
 /** Dimension B: Market Structure */
@@ -31,6 +34,8 @@ export interface MarketStructureData {
     spyChange: number;              // daily % change
     hygChange: number;              // daily % change
     hygTltRatio: number;
+    hygTltRatioPercentile?: number; // 0-100, 3-year rank
+    hygTltSignal?: SignalStatus;    // Phase 15: based on percentile
     divergenceSignal: SignalStatus; // HYG falling + SPY rising = red
     qqqPrice: number;
     iwmPrice: number;
@@ -41,6 +46,7 @@ export interface MarketStructureData {
     rspPrice: number;
     rspSpyRatio: number;
     rspSpyRatioChange: number;     // ratio change vs previous
+    rspSpyRatioPercentile?: number; // 0-100, 3-year rank
     trueBreadthSignal: SignalStatus;
 }
 
@@ -77,6 +83,19 @@ export interface MarketClimate {
     activeFlags: string[];          // list of triggered flag names
 }
 
+/** New Alert Logic (Phase 15) */
+export interface MarketAlert {
+    id: string;
+    severity: SignalStatus; // yellow | red
+    title: string;
+    titleZh: string;
+    message: string;
+    messageZh: string;
+    startDate?: string;     // ISO date
+    durationDays?: number;
+}
+
+
 /** Unified API response */
 export interface MarketData {
     liquidity: LiquidityData;
@@ -84,6 +103,7 @@ export interface MarketData {
     sentiment: SentimentData;
     defensive: DefensiveData;       // V2
     climate: MarketClimate;         // V2
+    activeAlerts: MarketAlert[];    // Phase 15: Specific Divergence Alerts
     lastUpdated: string;            // ISO timestamp
     errors: string[];               // any partial fetch errors
 }

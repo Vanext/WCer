@@ -29,14 +29,15 @@ export default function MarketStructurePanel({ data, locale }: Props) {
                 title={t.hygTlt}
                 titleExtra={<InfoTooltip termKey="hygTlt" />}
                 value={data.hygTltRatio.toFixed(3)}
-                signal={data.divergenceSignal}
+                signal={data.hygTltSignal || data.divergenceSignal}
                 signalLabel={
-                    data.divergenceSignal === 'red'
+                    (data.hygTltSignal || data.divergenceSignal) === 'red'
                         ? t.signalRed
-                        : data.divergenceSignal === 'yellow'
+                        : (data.hygTltSignal || data.divergenceSignal) === 'yellow'
                             ? t.signalYellow
                             : t.signalGreen
                 }
+                percentile={data.hygTltRatioPercentile}
                 subtitle={data.divergenceSignal !== 'green' ? t.divergenceDesc : undefined}
             />
 
@@ -120,6 +121,7 @@ export default function MarketStructurePanel({ data, locale }: Props) {
                                 : t.signalGreen
                     }
                     change={data.rspSpyRatioChange}
+                    percentile={data.rspSpyRatioPercentile}
                     subtitle={locale === 'zh' ? 'RSP/SPY比率 — 比值下降=广度收窄' : 'RSP/SPY ratio — declining = narrowing breadth'}
                 />
             )}

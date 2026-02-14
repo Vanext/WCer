@@ -163,7 +163,11 @@ export default function Dashboard() {
                 ) : data ? (
                     <>
                         {/* V2: Market Climate Banner (Top) */}
-                        <MarketClimateBanner climate={data.climate} locale={locale} />
+                        <MarketClimateBanner
+                            climate={data.climate}
+                            alerts={data.activeAlerts}
+                            locale={locale}
+                        />
 
                         {/* 3-Column Panels */}
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

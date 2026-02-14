@@ -33,6 +33,7 @@ interface SignalCardProps {
     suffix?: string;
     change?: number;          // if provided, show +/- badge
     className?: string;
+    percentile?: number;      // Phase 15: 0-100
     compact?: boolean;        // V2: render just the signal dot
     locale?: string;          // V2: for compact mode (unused, exists for compatibility)
 }
@@ -51,6 +52,7 @@ export default function SignalCard({
     prefix = '',
     suffix = '',
     change,
+    percentile,
     className = '',
     compact = false,
 }: SignalCardProps) {
@@ -81,6 +83,11 @@ export default function SignalCard({
                     {displayTitle}{titleExtra}
                 </span>
                 <div className="flex items-center gap-2">
+                    {percentile !== undefined && (
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                            {percentile}th %ile
+                        </span>
+                    )}
                     {signalLabel && (
                         <span
                             className="text-[10px] font-semibold uppercase tracking-wide"
