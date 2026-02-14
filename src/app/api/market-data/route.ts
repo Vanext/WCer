@@ -1,7 +1,10 @@
 // ============================================================
-// Smart Money Dashboard — Market Data API Route (V2)
-// Fetches FRED + Yahoo Finance data, computes indicators,
-// defensive assets, and Defcon-level market climate
+// Smart Money Dashboard — Market Data API Route (V3)
+// 四源混合架构：FinnHub + Yahoo + FRED + Twelve Data
+// FinnHub: ETF 实时行情 (SPY/QQQ/IWM/HYG/TLT/RSP)
+// Yahoo:   指数/期货/外汇 (VIX/VVIX/TNX/Gold/DXY/JPY)
+// FRED:    宏观经济数据 (Fed BS, TGA, RRP, 10Y)
+// Twelve Data: 技术指标 (RSI/EMA) — 按需调用，不在此路由
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -10,6 +13,14 @@ import type {
     DefensiveData, MarketClimate, MarketData,
     DataPoint, SignalStatus,
 } from '@/lib/types';
+
+// ─── Shared Quote Interface ────────────────────────────────
+
+interface QuoteData {
+    price: number;
+    change: number;    // daily % change
+    prevClose: number;
+}
 
 // ─── FRED helpers ──────────────────────────────────────────
 
@@ -34,86 +45,127 @@ function latestFredValue(obs: FredObs[]): number {
     return obs.length > 0 ? parseFloat(obs[0].value) : 0;
 }
 
-// ─── Yahoo Finance via HTTP (no npm package) ───────────────
+// ─── FinnHub API (ETF 实时行情) ─────────────────────────────
+// 负责：SPY, QQQ, IWM, HYG, TLT, RSP
+// FinnHub /quote 返回: { c: current, pc: previousClose, d: change, dp: changePercent, h: high, l: low, o: open }
+// 使用 Promise.all 并行请求，12 个请求 < 1 秒
 
-interface YahooQuote {
-    price: number;
-    change: number;    // daily % change
-    prevClose: number;
+async function fetchFinnHub(symbols: string[], errors: string[]): Promise<Record<string, QuoteData>> {
+    const result: Record<string, QuoteData> = {};
+    const apiKey = process.env.FINNHUB_API_KEY;
+
+    if (!apiKey) {
+        errors.push('FinnHub: API key not configured');
+        return result;
+    }
+
+    try {
+        const responses = await Promise.all(
+            symbols.map(async (sym) => {
+                try {
+                    const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(sym)}&token=${apiKey}`;
+                    const res = await fetch(url, { next: { revalidate: 30 } });
+                    if (!res.ok) {
+                        errors.push(`FinnHub ${sym}: HTTP ${res.status}`);
+                        return null;
+                    }
+                    const data = await res.json();
+                    // FinnHub fields: c=current, pc=previousClose, dp=changePercent
+                    if (data.c && data.c > 0) {
+                        return {
+                            sym,
+                            price: data.c,
+                            change: data.dp || 0,     // daily change %
+                            prevClose: data.pc || 0,
+                        };
+                    }
+                    return null;
+                } catch {
+                    return null;
+                }
+            })
+        );
+
+        for (const r of responses) {
+            if (r) {
+                result[r.sym] = { price: r.price, change: r.change, prevClose: r.prevClose };
+            }
+        }
+    } catch (e) {
+        errors.push(`FinnHub: ${e instanceof Error ? e.message : 'unknown error'}`);
+    }
+
+    return result;
 }
 
-// New Strategy: Yahoo Charts API (v8) with 5d/15m range
-// This allows us to find the specific "Friday Close" even if Yahoo Daily data is stale on weekends.
-async function fetchYahooCharts(symbols: string[], errors: string[]): Promise<Record<string, YahooQuote>> {
-    const result: Record<string, YahooQuote> = {};
+// ─── Yahoo Finance Charts API (指数/期货/外汇) ─────────────
+// 负责：^VIX, ^VVIX, ^TNX, GC=F, DX-Y.NYB, JPY=X
+// 使用 5d/15m 策略，从 K 线数据中手动计算 Daily Change
 
-    for (const sym of symbols) {
-        try {
-            // Use 5d/15m to get recent intra-day history
-            const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=15m`;
-            const res = await fetch(url, {
-                headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
-                next: { revalidate: 30 }, // cache briefly
-            });
+async function fetchYahooCharts(symbols: string[], errors: string[]): Promise<Record<string, QuoteData>> {
+    const result: Record<string, QuoteData> = {};
 
-            if (res.ok) {
+    // 并行请求所有 symbols
+    const responses = await Promise.all(
+        symbols.map(async (sym) => {
+            try {
+                const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=15m`;
+                const res = await fetch(url, {
+                    headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+                    next: { revalidate: 30 },
+                });
+
+                if (!res.ok) return null;
+
                 const data = await res.json();
                 const chartResult = data.chart?.result?.[0];
-                if (chartResult) {
-                    const meta = chartResult.meta || {};
-                    const timestamps = chartResult.timestamp || [];
-                    const quote = chartResult.indicators?.quote?.[0] || {};
-                    const closes = quote.close || [];
+                if (!chartResult) return null;
 
-                    // Filter valid data points
-                    const validData: { t: number, c: number }[] = [];
-                    for (let i = 0; i < timestamps.length; i++) {
-                        if (closes[i] !== null && closes[i] !== undefined) {
-                            validData.push({ t: timestamps[i], c: closes[i] });
-                        }
-                    }
+                const meta = chartResult.meta || {};
+                const timestamps = chartResult.timestamp || [];
+                const quote = chartResult.indicators?.quote?.[0] || {};
+                const closes = quote.close || [];
 
-                    if (validData.length > 0) {
-                        // 1. Get Latest Price (Last Candle)
-                        const lastCandle = validData[validData.length - 1];
-                        const price = lastCandle.c;
-
-                        // 2. Find "Previous Close" (Close of the Previous Trading Day)
-                        // We iterate backwards until the day changes.
-                        // Yahoo timestamps are Unix seconds (UTC).
-                        // Note: US Market closes at 16:00 ET (20:00/21:00 UTC).
-                        // Using getUTCDate() is a decent proxy for day boundaries or we can check gap > 6h.
-
-                        const lastDate = new Date(lastCandle.t * 1000).getUTCDate();
-                        let prevClose = meta.chartPreviousClose || meta.previousClose || 0;
-
-                        // Look back for the candle where date changes
-                        for (let i = validData.length - 2; i >= 0; i--) {
-                            const d = new Date(validData[i].t * 1000).getUTCDate();
-                            // If date changed, this candle (i) is the last candle of previous day?
-                            // No, if date changed, we stepped into previous day.
-                            // The last candle of previous day is the *latest* timestamp of that day.
-                            // Since we iterate backwards, the first time we see a different date,
-                            // that candle (i) IS the last/latest candle of the previous day.
-                            if (d !== lastDate) {
-                                prevClose = validData[i].c;
-                                break;
-                            }
-                        }
-
-                        // Calculate change manually
-                        const change = prevClose > 0
-                            ? ((price - prevClose) / prevClose) * 100
-                            : 0;
-
-                        result[sym] = { price, change, prevClose };
+                // Filter valid data points
+                const validData: { t: number; c: number }[] = [];
+                for (let i = 0; i < timestamps.length; i++) {
+                    if (closes[i] !== null && closes[i] !== undefined) {
+                        validData.push({ t: timestamps[i], c: closes[i] });
                     }
                 }
+
+                if (validData.length === 0) return null;
+
+                // Latest Price
+                const lastCandle = validData[validData.length - 1];
+                const price = lastCandle.c;
+
+                // Find Previous Close by scanning backwards for day boundary
+                const lastDate = new Date(lastCandle.t * 1000).getUTCDate();
+                let prevClose = meta.chartPreviousClose || meta.previousClose || 0;
+
+                for (let i = validData.length - 2; i >= 0; i--) {
+                    const d = new Date(validData[i].t * 1000).getUTCDate();
+                    if (d !== lastDate) {
+                        prevClose = validData[i].c;
+                        break;
+                    }
+                }
+
+                const change = prevClose > 0
+                    ? ((price - prevClose) / prevClose) * 100
+                    : 0;
+
+                return { sym, price, change, prevClose };
+            } catch {
+                return null;
             }
-        } catch (e) {
-            // skip individual symbol errors to allow partial success
-            // Optional: log specific symbol error?
-            // console.error(`Failed chart for ${sym}`, e);
+        })
+    );
+
+    for (const r of responses) {
+        if (r) {
+            result[r.sym] = { price: r.price, change: r.change, prevClose: r.prevClose };
         }
     }
 
@@ -154,7 +206,6 @@ function hedgingSignal(vvix: number, spyChange: number): SignalStatus {
 }
 
 function trueBreadthSignal(rspSpyRatioChange: number): SignalStatus {
-    // RSP/SPY ratio declining = narrow breadth (few stocks driving)
     if (rspSpyRatioChange < -0.5) return 'red';
     if (rspSpyRatioChange < -0.2) return 'yellow';
     return 'green';
@@ -163,15 +214,12 @@ function trueBreadthSignal(rspSpyRatioChange: number): SignalStatus {
 // ─── V2 Signal functions ───────────────────────────────────
 
 function goldFlightSignal(goldChange: number, spyChange: number): SignalStatus {
-    // Gold surging while SPY falling = flight to safety
     if (goldChange > 0.5 && spyChange < 0) return 'red';
     if (goldChange > 0.3 && spyChange < 0) return 'yellow';
     return 'green';
 }
 
 function yenFlightSignal(jpyChange: number): SignalStatus {
-    // USD/JPY dropping > 1% = Yen strengthening = carry trade unwind
-    // jpyChange is the % change of USD/JPY, so negative = yen strengthening
     if (jpyChange < -1) return 'red';
     if (jpyChange < -0.5) return 'yellow';
     return 'green';
@@ -194,7 +242,6 @@ function calculateDefconLevel(flags: FlagEntry[]): MarketClimate {
 
     const redCount = redFlags.length;
     const yellowCount = yellowFlags.length;
-    // Weighted score: red = 2, yellow = 1
     const score = redCount * 2 + yellowCount;
 
     let defconLevel: 1 | 2 | 3 | 4 | 5;
@@ -246,7 +293,7 @@ function calculateDefconLevel(flags: FlagEntry[]): MarketClimate {
 export async function GET() {
     const errors: string[] = [];
 
-    // -- Fetch FRED data --
+    // ── 1. FRED: 宏观经济数据 ──
     let walcl: FredObs[] = [];
     let wtregen: FredObs[] = [];
     let rrp: FredObs[] = [];
@@ -263,25 +310,32 @@ export async function GET() {
         errors.push(`FRED: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
 
-    // -- Fetch Yahoo data (V2) --
-    const yahooSymbols = [
-        '^TNX', 'HYG', 'TLT', 'SPY', 'QQQ', 'IWM',
-        '^VIX', '^VVIX', 'RSP',
-        'GC=F', 'DX-Y.NYB', 'JPY=X',
-    ];
-    let quotes: Record<string, YahooQuote> = {};
+    // ── 2. FinnHub: ETF 实时行情 (6 symbols) ──
+    const finnHubSymbols = ['SPY', 'QQQ', 'IWM', 'HYG', 'TLT', 'RSP'];
+
+    // ── 3. Yahoo: 指数/期货/外汇 (6 symbols) ──
+    const yahooSymbols = ['^VIX', '^VVIX', '^TNX', 'GC=F', 'DX-Y.NYB', 'JPY=X'];
+
+    // 并行获取 FinnHub + Yahoo（两组独立，互不依赖）
+    let finnHubQuotes: Record<string, QuoteData> = {};
+    let yahooQuotes: Record<string, QuoteData> = {};
 
     try {
-        // Use New Strategy 2 (Charts) as Primary
-        quotes = await fetchYahooCharts(yahooSymbols, errors);
+        [finnHubQuotes, yahooQuotes] = await Promise.all([
+            fetchFinnHub(finnHubSymbols, errors),
+            fetchYahooCharts(yahooSymbols, errors),
+        ]);
     } catch (e) {
-        errors.push(`Yahoo: ${e instanceof Error ? e.message : 'unknown error'}`);
+        errors.push(`Data fetch: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
 
-    const getQuote = (sym: string): YahooQuote =>
-        quotes[sym] || { price: 0, change: 0, prevClose: 0 };
+    // 合并所有 quotes
+    const allQuotes: Record<string, QuoteData> = { ...finnHubQuotes, ...yahooQuotes };
 
-    // -- Compute Net Liquidity --
+    const getQuote = (sym: string): QuoteData =>
+        allQuotes[sym] || { price: 0, change: 0, prevClose: 0 };
+
+    // ── Compute Net Liquidity ──
     const walclVal = latestFredValue(walcl);
     const tgaVal = latestFredValue(wtregen);
     const rrpVal = latestFredValue(rrp);
@@ -308,10 +362,10 @@ export async function GET() {
     }
     nlHistory.reverse();
 
-    // 10Y yield
+    // 10Y yield: prefer FRED, fallback to Yahoo ^TNX
     const yield10Y = dgs10.length > 0 ? latestFredValue(dgs10) : getQuote('^TNX').price;
 
-    // -- Build Liquidity --
+    // ── Build Liquidity ──
     const liquidity: LiquidityData = {
         netLiquidity: Math.round(netLiquidityBillions * 100) / 100,
         netLiquidityWoW: Math.round(netLiqWoW * 100) / 100,
@@ -323,7 +377,7 @@ export async function GET() {
         netLiquidityHistory: nlHistory,
     };
 
-    // -- Build Market Structure --
+    // ── Build Market Structure ──
     const hygQ = getQuote('HYG');
     const tltQ = getQuote('TLT');
     const spyQ = getQuote('SPY');
@@ -353,7 +407,7 @@ export async function GET() {
         trueBreadthSignal: trueBreadthSignal(rspSpyRatioChange),
     };
 
-    // -- Build Sentiment --
+    // ── Build Sentiment ──
     const vixQ = getQuote('^VIX');
     const vvixQ = getQuote('^VVIX');
 
@@ -365,7 +419,7 @@ export async function GET() {
         spyDailyChange: Math.round(spyQ.change * 100) / 100,
     };
 
-    // -- V2: Defensive Assets --
+    // ── V2: Defensive Assets ──
     const goldQ = getQuote('GC=F');
     const dxyQ = getQuote('DX-Y.NYB');
     const jpyQ = getQuote('JPY=X');
@@ -384,7 +438,7 @@ export async function GET() {
         yenFlightSignal: yenFlightSig,
     };
 
-    // -- V2: Defcon Level --
+    // ── V2: Defcon Level ──
     const allFlags: FlagEntry[] = [
         { name: 'flagYieldStress', status: liquidity.yieldSignal },
         { name: 'flagHygDivergence', status: marketStructure.divergenceSignal },
@@ -399,7 +453,7 @@ export async function GET() {
 
     const climate = calculateDefconLevel(allFlags);
 
-    // -- Build response --
+    // ── Build response ──
     const response: MarketData = {
         liquidity,
         marketStructure,
@@ -410,7 +464,7 @@ export async function GET() {
         errors,
     };
 
-    // -- Supabase Snapshot --
+    // ── Supabase Snapshot (non-blocking) ──
     try {
         const { supabaseAdmin } = await import('@/lib/supabase-admin');
         if (supabaseAdmin) {
