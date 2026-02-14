@@ -42,67 +42,78 @@ interface YahooQuote {
     prevClose: number;
 }
 
-async function fetchYahooQuotes(symbols: string[], errors: string[]): Promise<Record<string, YahooQuote>> {
+// New Strategy: Yahoo Charts API (v8) with 5d/15m range
+// This allows us to find the specific "Friday Close" even if Yahoo Daily data is stale on weekends.
+async function fetchYahooCharts(symbols: string[], errors: string[]): Promise<Record<string, YahooQuote>> {
     const result: Record<string, YahooQuote> = {};
 
-    // Strategy 1: Yahoo v7 quote API (batch, public) — MORE RELIABLE than spark
-    try {
-        const symbolList = symbols.join(',');
-        const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(symbolList)}`;
-        const res = await fetch(url, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
-            next: { revalidate: 30 }, // cache briefly
-        });
-
-        if (res.ok) {
-            const data = await res.json();
-            const quotes = data.quoteResponse?.result || [];
-            for (const q of quotes) {
-                const sym: string = q.symbol;
-                const price = q.regularMarketPrice || 0;
-                const prevClose = q.regularMarketPreviousClose || 0;
-                // Calculate manually to ensure consistency and avoid stale "changePercent" field
-                const change = prevClose > 0
-                    ? ((price - prevClose) / prevClose) * 100
-                    : (q.regularMarketChangePercent || 0);
-
-                result[sym] = { price, change, prevClose };
-            }
-            if (Object.keys(result).length >= symbols.length * 0.5) return result;
-        }
-    } catch (e) {
-        console.error('Yahoo Quote API error:', e);
-        errors.push(`Yahoo Quote: ${e instanceof Error ? e.message : 'unknown'}`);
-    }
-
-    // Strategy 2: Yahoo v8 chart API (individual) -- Fallback
     for (const sym of symbols) {
-        if (result[sym]) continue;
         try {
-            const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`;
+            // Use 5d/15m to get recent intra-day history
+            const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=15m`;
             const res = await fetch(url, {
                 headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
-                next: { revalidate: 30 },
+                next: { revalidate: 30 }, // cache briefly
             });
+
             if (res.ok) {
                 const data = await res.json();
                 const chartResult = data.chart?.result?.[0];
                 if (chartResult) {
                     const meta = chartResult.meta || {};
-                    const closes: (number | null)[] = chartResult.indicators?.quote?.[0]?.close || [];
-                    const valid = closes.filter((v): v is number => v !== null && v !== undefined);
+                    const timestamps = chartResult.timestamp || [];
+                    const quote = chartResult.indicators?.quote?.[0] || {};
+                    const closes = quote.close || [];
 
-                    // Prefer meta.regularMarketPrice (real-time) over candle close (laggy)
-                    const price = meta.regularMarketPrice || (valid.length > 0 ? valid[valid.length - 1] : 0);
-                    const prevMeta = meta.chartPreviousClose || meta.previousClose;
-                    const prevClose = prevMeta || (valid.length > 1 ? valid[valid.length - 2] : price);
+                    // Filter valid data points
+                    const validData: { t: number, c: number }[] = [];
+                    for (let i = 0; i < timestamps.length; i++) {
+                        if (closes[i] !== null && closes[i] !== undefined) {
+                            validData.push({ t: timestamps[i], c: closes[i] });
+                        }
+                    }
 
-                    const change = prevClose !== 0 ? ((price - prevClose) / prevClose) * 100 : 0;
-                    result[sym] = { price, change, prevClose };
+                    if (validData.length > 0) {
+                        // 1. Get Latest Price (Last Candle)
+                        const lastCandle = validData[validData.length - 1];
+                        const price = lastCandle.c;
+
+                        // 2. Find "Previous Close" (Close of the Previous Trading Day)
+                        // We iterate backwards until the day changes.
+                        // Yahoo timestamps are Unix seconds (UTC).
+                        // Note: US Market closes at 16:00 ET (20:00/21:00 UTC).
+                        // Using getUTCDate() is a decent proxy for day boundaries or we can check gap > 6h.
+
+                        const lastDate = new Date(lastCandle.t * 1000).getUTCDate();
+                        let prevClose = meta.chartPreviousClose || meta.previousClose || 0;
+
+                        // Look back for the candle where date changes
+                        for (let i = validData.length - 2; i >= 0; i--) {
+                            const d = new Date(validData[i].t * 1000).getUTCDate();
+                            // If date changed, this candle (i) is the last candle of previous day?
+                            // No, if date changed, we stepped into previous day.
+                            // The last candle of previous day is the *latest* timestamp of that day.
+                            // Since we iterate backwards, the first time we see a different date,
+                            // that candle (i) IS the last/latest candle of the previous day.
+                            if (d !== lastDate) {
+                                prevClose = validData[i].c;
+                                break;
+                            }
+                        }
+
+                        // Calculate change manually
+                        const change = prevClose > 0
+                            ? ((price - prevClose) / prevClose) * 100
+                            : 0;
+
+                        result[sym] = { price, change, prevClose };
+                    }
                 }
             }
-        } catch {
-            // skip individual symbol
+        } catch (e) {
+            // skip individual symbol errors to allow partial success
+            // Optional: log specific symbol error?
+            // console.error(`Failed chart for ${sym}`, e);
         }
     }
 
@@ -252,16 +263,17 @@ export async function GET() {
         errors.push(`FRED: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
 
-    // -- Fetch Yahoo data (V2: added GC=F, DX-Y.NYB, JPY=X) --
+    // -- Fetch Yahoo data (V2) --
     const yahooSymbols = [
         '^TNX', 'HYG', 'TLT', 'SPY', 'QQQ', 'IWM',
         '^VIX', '^VVIX', 'RSP',
-        'GC=F', 'DX-Y.NYB', 'JPY=X',   // V2 defensive assets
+        'GC=F', 'DX-Y.NYB', 'JPY=X',
     ];
     let quotes: Record<string, YahooQuote> = {};
 
     try {
-        quotes = await fetchYahooQuotes(yahooSymbols, errors);
+        // Use New Strategy 2 (Charts) as Primary
+        quotes = await fetchYahooCharts(yahooSymbols, errors);
     } catch (e) {
         errors.push(`Yahoo: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
@@ -270,21 +282,20 @@ export async function GET() {
         quotes[sym] || { price: 0, change: 0, prevClose: 0 };
 
     // -- Compute Net Liquidity --
-    const walclVal = latestFredValue(walcl);        // in millions
-    const tgaVal = latestFredValue(wtregen);         // in millions
-    const rrpVal = latestFredValue(rrp);             // in billions (RRPONTSYD)
+    const walclVal = latestFredValue(walcl);
+    const tgaVal = latestFredValue(wtregen);
+    const rrpVal = latestFredValue(rrp);
 
-    // WALCL & WTREGEN are in millions, RRPONTSYD is in billions
     const netLiquidityBillions = (walclVal - tgaVal) / 1000 - rrpVal;
 
-    // WoW: compare latest vs previous week
+    // WoW
     const walclPrev = walcl.length > 1 ? parseFloat(walcl[1].value) : walclVal;
     const tgaPrev = wtregen.length > 1 ? parseFloat(wtregen[1].value) : tgaVal;
     const rrpPrev = rrp.length > 1 ? parseFloat(rrp[1].value) : rrpVal;
     const netLiqPrevBillions = (walclPrev - tgaPrev) / 1000 - rrpPrev;
     const netLiqWoW = netLiquidityBillions - netLiqPrevBillions;
 
-    // Net Liquidity history
+    // History
     const nlHistory: DataPoint[] = [];
     const maxLen = Math.min(walcl.length, wtregen.length, rrp.length);
     for (let i = 0; i < maxLen; i++) {
@@ -297,7 +308,7 @@ export async function GET() {
     }
     nlHistory.reverse();
 
-    // 10Y yield: prefer FRED, fallback to Yahoo
+    // 10Y yield
     const yield10Y = dgs10.length > 0 ? latestFredValue(dgs10) : getQuote('^TNX').price;
 
     // -- Build Liquidity --
@@ -354,7 +365,7 @@ export async function GET() {
         spyDailyChange: Math.round(spyQ.change * 100) / 100,
     };
 
-    // -- V2: Build Defensive Assets --
+    // -- V2: Defensive Assets --
     const goldQ = getQuote('GC=F');
     const dxyQ = getQuote('DX-Y.NYB');
     const jpyQ = getQuote('JPY=X');
@@ -373,7 +384,7 @@ export async function GET() {
         yenFlightSignal: yenFlightSig,
     };
 
-    // -- V2: Calculate Defcon Level --
+    // -- V2: Defcon Level --
     const allFlags: FlagEntry[] = [
         { name: 'flagYieldStress', status: liquidity.yieldSignal },
         { name: 'flagHygDivergence', status: marketStructure.divergenceSignal },
@@ -399,37 +410,26 @@ export async function GET() {
         errors,
     };
 
-    // -- Save snapshot to Supabase (non-blocking) --
+    // -- Supabase Snapshot --
     try {
         const { supabaseAdmin } = await import('@/lib/supabase-admin');
         if (supabaseAdmin) {
             (async () => {
-                // Get current time in ET
                 const now = new Date();
                 const etTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
                 const hour = etTime.getHours();
                 const minute = etTime.getMinutes();
-
                 let windowType: 'morning' | 'afternoon' | null = null;
-
-                // Morning window: 09:00 - 09:35 ET
                 if (hour === 9 && minute <= 35) {
                     windowType = 'morning';
                 }
-                // Afternoon window: 16:30 - 17:30 ET
                 else if ((hour === 16 && minute >= 30) || (hour === 17 && minute <= 30)) {
                     windowType = 'afternoon';
                 }
+                if (!windowType) return;
 
-                // If not in a saving window, skip
-                if (!windowType) {
-                    return;
-                }
-
-                // Check if we already have a snapshot for duplicate prevention
                 const startOfDay = new Date(now);
                 startOfDay.setHours(0, 0, 0, 0);
-
                 const windowStart = new Date(startOfDay);
                 const windowEnd = new Date(startOfDay);
 
@@ -446,9 +446,7 @@ export async function GET() {
                     .gte('created_at', windowStart.toISOString())
                     .lte('created_at', windowEnd.toISOString());
 
-                if (count && count > 0) {
-                    return;
-                }
+                if (count && count > 0) return;
 
                 const { error } = await supabaseAdmin
                     .from('market_snapshots')
@@ -462,13 +460,10 @@ export async function GET() {
                         rsp_spy_ratio: marketStructure.rspSpyRatio,
                         raw_data: response,
                     });
-
                 if (error) console.error('Supabase insert error:', error.message);
             })();
         }
-    } catch {
-        // Supabase not configured — skip silently
-    }
+    } catch { }
 
     return NextResponse.json(response, {
         headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=60' },
