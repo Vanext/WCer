@@ -42,7 +42,7 @@ interface YahooQuote {
     prevClose: number;
 }
 
-async function fetchYahooQuotes(symbols: string[]): Promise<Record<string, YahooQuote>> {
+async function fetchYahooQuotes(symbols: string[], errors: string[]): Promise<Record<string, YahooQuote>> {
     const result: Record<string, YahooQuote> = {};
 
     // Strategy 1: Yahoo v7 quote API (batch, public) — MORE RELIABLE than spark
@@ -69,25 +69,31 @@ async function fetchYahooQuotes(symbols: string[]): Promise<Record<string, Yahoo
         }
     } catch (e) {
         console.error('Yahoo Quote API error:', e);
+        errors.push(`Yahoo Quote: ${e instanceof Error ? e.message : 'unknown'}`);
     }
 
-    // Strategy 2: Yahoo v8 chart API (individual)
+    // Strategy 2: Yahoo v8 chart API (individual) -- Fallback
     for (const sym of symbols) {
         if (result[sym]) continue;
         try {
             const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=1d`;
             const res = await fetch(url, {
                 headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+                next: { revalidate: 30 },
             });
             if (res.ok) {
                 const data = await res.json();
                 const chartResult = data.chart?.result?.[0];
                 if (chartResult) {
+                    const meta = chartResult.meta || {};
                     const closes: (number | null)[] = chartResult.indicators?.quote?.[0]?.close || [];
                     const valid = closes.filter((v): v is number => v !== null && v !== undefined);
-                    const price = valid.length > 0 ? valid[valid.length - 1] : 0;
-                    const prevMeta = chartResult.meta?.chartPreviousClose || chartResult.meta?.previousClose;
+
+                    // Prefer meta.regularMarketPrice (real-time) over candle close (laggy)
+                    const price = meta.regularMarketPrice || (valid.length > 0 ? valid[valid.length - 1] : 0);
+                    const prevMeta = meta.chartPreviousClose || meta.previousClose;
                     const prevClose = prevMeta || (valid.length > 1 ? valid[valid.length - 2] : price);
+
                     const change = prevClose !== 0 ? ((price - prevClose) / prevClose) * 100 : 0;
                     result[sym] = { price, change, prevClose };
                 }
@@ -252,7 +258,7 @@ export async function GET() {
     let quotes: Record<string, YahooQuote> = {};
 
     try {
-        quotes = await fetchYahooQuotes(yahooSymbols);
+        quotes = await fetchYahooQuotes(yahooSymbols, errors);
     } catch (e) {
         errors.push(`Yahoo: ${e instanceof Error ? e.message : 'unknown error'}`);
     }
