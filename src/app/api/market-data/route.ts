@@ -61,8 +61,11 @@ async function fetchYahooQuotes(symbols: string[], errors: string[]): Promise<Re
                 const sym: string = q.symbol;
                 const price = q.regularMarketPrice || 0;
                 const prevClose = q.regularMarketPreviousClose || 0;
-                const change = q.regularMarketChangePercent || 0;
-                // Note: Yahoo v7 returns changePercent as e.g. -1.27 (meaning -1.27%)
+                // Calculate manually to ensure consistency and avoid stale "changePercent" field
+                const change = prevClose > 0
+                    ? ((price - prevClose) / prevClose) * 100
+                    : (q.regularMarketChangePercent || 0);
+
                 result[sym] = { price, change, prevClose };
             }
             if (Object.keys(result).length >= symbols.length * 0.5) return result;
