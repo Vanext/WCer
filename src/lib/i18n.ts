@@ -87,6 +87,8 @@ export const dict = {
         flagGoldFlight: 'Gold Flight-to-Safety',
         flagYenSurge: 'Yen Surge',
         flagQqqIwmGap: 'QQQ/IWM Gap',
+        flagNetLiquidityStress: 'Net Liquidity Stress',
+        flagCreditStress: 'Credit Stress',
     },
     zh: {
         title: '聪明钱仪表盘',
@@ -172,6 +174,8 @@ export const dict = {
         flagGoldFlight: '黄金避险',
         flagYenSurge: '日元飙升',
         flagQqqIwmGap: 'QQQ/IWM分化',
+        flagNetLiquidityStress: '流动性压力',
+        flagCreditStress: '信用压力',
     },
 } as const;
 
