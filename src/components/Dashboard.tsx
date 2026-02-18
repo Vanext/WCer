@@ -198,6 +198,8 @@ export default function Dashboard() {
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-700">
                         {locale === 'zh' ? '灵感来源: Bridgewater 全天候策略' : 'Inspired by Bridgewater All-Weather'}
+                        <span className="mx-2 opacity-50">|</span>
+                        <span>{t.version}</span>
                     </p>
                 </div>
             </footer>
