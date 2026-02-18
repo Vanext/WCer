@@ -7,7 +7,7 @@ export const dict = {
         title: 'Smart Money Dashboard',
         subtitle: 'Liquidity · Structure · Sentiment · Defense',
         lastUpdated: 'Last Updated',
-        version: 'v0.1.1', // Bump version for verification
+        version: 'v0.1.2', // Bump version for verification
         refresh: 'Refresh',
         autoRefresh: 'Auto-refresh every 5 min',
         loading: 'Loading market data...',
@@ -95,7 +95,7 @@ export const dict = {
         title: '聪明钱仪表盘',
         subtitle: '流动性 · 市场结构 · 情绪 · 防御',
         lastUpdated: '最后更新',
-        version: '版本 v0.1.1',
+        version: '版本 v0.1.2',
         refresh: '刷新',
         autoRefresh: '每5分钟自动刷新',
         loading: '正在加载市场数据...',
