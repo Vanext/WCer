@@ -2,7 +2,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { createClient } from '@supabase/supabase-js';
-import yahooFinance from 'yahoo-finance2';
+
 
 // Load .env.local
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local') });
@@ -68,7 +68,7 @@ async function fetchYahooHistory(symbol: string) {
                 date: new Date(t * 1000).toISOString().split('T')[0],
                 close: closes[i]
             };
-        }).filter((item: any) => item !== null);
+        }).filter((item: { date: string, close: number } | null) => item !== null);
 
     } catch (e) {
         console.error(`Yahoo error for ${symbol}:`, e);
@@ -76,14 +76,7 @@ async function fetchYahooHistory(symbol: string) {
     }
 }
 
-function findValueOnDate(obs: FredObs[], date: string): number | null {
-    // Find exact or previous valid
-    // Since FRED data is sorted asc, we can find the last observation <= date
-    // Simple approach: find exact match, or use last known value (forward fill)
-    // Here we use exact match for daily series, or forward fill if needed.
-    // For simplicity, let's map by date first.
-    return null;
-}
+
 
 async function main() {
     console.log('🚀 Starting backfill...');
@@ -102,7 +95,6 @@ async function main() {
 
     // Helper to fill map
     const processSeries = (series: FredObs[], key: 'walcl' | 'wtregen' | 'rrp' | 'dgs10') => {
-        let lastVal = 0;
         // Optimization: Create a daily timeline? 
         // Better: store exact dates. We will forward-fill when generating the timeline.
         series.forEach(o => {
@@ -141,7 +133,7 @@ async function main() {
     // 3. Merge and Generate Daily Snapshots
     // We iterate from START_DATE to today
     const snapshots = [];
-    let current = new Date(START_DATE);
+    const current = new Date(START_DATE);
     const end = new Date();
 
     // Last known values for forward fill

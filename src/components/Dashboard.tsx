@@ -12,7 +12,7 @@ import { ThemeToggle } from './ThemeToggle';
 import type { MarketData, Locale } from '@/lib/types';
 import { dict } from '@/lib/i18n';
 
-const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
+// const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
 export default function Dashboard() {
     const [data, setData] = useState<MarketData | null>(null);
@@ -41,6 +41,10 @@ export default function Dashboard() {
         }
     }, []);
 
+    /**
+     * 初始化与轮询逻辑
+     * 每秒更新倒计时，倒计时结束时触发重刷
+     */
     useEffect(() => {
         fetchData();
         const timer = setInterval(() => {
@@ -52,8 +56,9 @@ export default function Dashboard() {
                 return prev - 1;
             });
         }, 1000);
+
         return () => clearInterval(timer);
-    }, []);
+    }, [fetchData]);
 
     const toggleLocale = () => setLocale((prev) => (prev === 'en' ? 'zh' : 'en'));
 

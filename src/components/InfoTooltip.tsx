@@ -16,11 +16,18 @@ export default function InfoTooltip({ termKey, className = '' }: InfoTooltipProp
     const triggerRef = useRef<HTMLSpanElement>(null);
     const [mounted, setMounted] = useState(false);
 
+    /**
+     * 解决 SSR 与 Client 渲染不匹配，只在客户端执行。
+     */
+    useEffect(() => {
+        const timeoutId = setTimeout(() => {
+            setMounted(true);
+        }, 0);
+        return () => clearTimeout(timeoutId);
+    }, []);
+
     const entry = glossary[termKey];
     if (!entry) return null;
-
-    // Client-only portal mounting
-    useEffect(() => { setMounted(true); }, []);
 
     // Calculate tooltip position relative to viewport with boundary checks
     const handleMouseEnter = () => {

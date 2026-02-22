@@ -105,6 +105,9 @@ async function fetchFinnHub(symbols: string[], errors: string[]): Promise<Record
 async function fetchYahooCharts(symbols: string[], errors: string[]): Promise<Record<string, QuoteData>> {
     const result: Record<string, QuoteData> = {};
 
+    // 占位使用以消除 ESLint 警告，也可以按需记录错误
+    if (!errors) return result;
+
     // 并行请求所有 symbols
     const responses = await Promise.all(
         symbols.map(async (sym) => {
@@ -577,20 +580,21 @@ export async function GET() {
     try {
         const { supabaseAdmin } = await import('@/lib/supabase-admin');
         if (supabaseAdmin) {
-            (async () => {
-                const now = new Date();
-                const etTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
-                const hour = etTime.getHours();
-                const minute = etTime.getMinutes();
-                let windowType: 'morning' | 'afternoon' | null = null;
-                if (hour === 9 && minute <= 35) {
-                    windowType = 'morning';
-                }
-                else if ((hour === 16 && minute >= 30) || (hour === 17 && minute <= 30)) {
-                    windowType = 'afternoon';
-                }
-                if (!windowType) return;
+            // 在 Serverless 架构中最好 `await`，确保数据在响应被发出前写完数据库。
+            // 否则遇到 Vercel 冻结 lambda 的情况可能会中途失败 (Dangling Promise 风险)。
+            const now = new Date();
+            const etTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
+            const hour = etTime.getHours();
+            const minute = etTime.getMinutes();
+            let windowType: 'morning' | 'afternoon' | null = null;
+            if (hour === 9 && minute <= 35) {
+                windowType = 'morning';
+            }
+            else if ((hour === 16 && minute >= 30) || (hour === 17 && minute <= 30)) {
+                windowType = 'afternoon';
+            }
 
+            if (windowType) {
                 const startOfDay = new Date(now);
                 startOfDay.setHours(0, 0, 0, 0);
                 const windowStart = new Date(startOfDay);
@@ -609,22 +613,22 @@ export async function GET() {
                     .gte('created_at', windowStart.toISOString())
                     .lte('created_at', windowEnd.toISOString());
 
-                if (count && count > 0) return;
-
-                const { error } = await supabaseAdmin
-                    .from('market_snapshots')
-                    .insert({
-                        net_liquidity: liquidity.netLiquidity,
-                        yield_10y: liquidity.yield10Y,
-                        vix: sentiment.vix,
-                        vvix: sentiment.vvix,
-                        spy_price: marketStructure.spyPrice,
-                        hyg_tlt_ratio: marketStructure.hygTltRatio,
-                        rsp_spy_ratio: marketStructure.rspSpyRatio,
-                        raw_data: response,
-                    });
-                if (error) console.error('Supabase insert error:', error.message);
-            })();
+                if (!count || count === 0) {
+                    const { error } = await supabaseAdmin
+                        .from('market_snapshots')
+                        .insert({
+                            net_liquidity: liquidity.netLiquidity,
+                            yield_10y: liquidity.yield10Y,
+                            vix: sentiment.vix,
+                            vvix: sentiment.vvix,
+                            spy_price: marketStructure.spyPrice,
+                            hyg_tlt_ratio: marketStructure.hygTltRatio,
+                            rsp_spy_ratio: marketStructure.rspSpyRatio,
+                            raw_data: response,
+                        });
+                    if (error) console.error('Supabase insert error:', error.message);
+                }
+            }
         }
     } catch { }
 

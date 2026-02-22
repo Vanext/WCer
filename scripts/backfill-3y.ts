@@ -59,7 +59,7 @@ async function fetchTwelveData(symbol: string): Promise<{ date: string; close: n
     return values.map((v: TwelveDataValue) => ({
         date: v.datetime, // YYYY-MM-DD
         close: parseFloat(v.close)
-    })).filter((v: any) => !isNaN(v.close));
+    })).filter((v: { date: string, close: number }) => !isNaN(v.close));
 }
 
 // ─── Yahoo Logic (Charts 3y) ───
@@ -86,7 +86,7 @@ async function fetchYahooHistory(symbol: string): Promise<{ date: string; close:
                 date: new Date(t * 1000).toISOString().split('T')[0],
                 close: closes[i]
             };
-        }).filter((item: any) => item !== null);
+        }).filter((item: { date: string, close: number } | null) => item !== null);
     } catch (e) {
         console.error(`Yahoo error for ${symbol}:`, e);
         return [];
@@ -106,7 +106,7 @@ async function main() {
     ]);
 
     // Map FRED: Date -> Values
-    const fredMap = new Map<string, any>();
+    const fredMap = new Map<string, Record<string, number>>();
     const processFred = (series: FredObs[], key: string) => {
         series.forEach(o => {
             const d = o.date;
@@ -161,7 +161,7 @@ async function main() {
     const end = new Date(); // Today
 
     // Forward-fill buffers
-    let lastStruct = { walcl: 0, wtregen: 0, rrp: 0, dgs10: 0 };
+    const lastStruct = { walcl: 0, wtregen: 0, rrp: 0, dgs10: 0 };
 
     while (current <= end) {
         const dateStr = current.toISOString().split('T')[0];
