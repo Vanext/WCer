@@ -78,7 +78,15 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 - 生产构建: `npm run build`
 - 运行回溯脚本 (用于初始化历史数据): `npx tsx scripts/backfill-3y.ts`
 
-### 6.3 AI 协同与修改规则 (Rules for AI Agents)
+### 7. 项目托管与部署 (Repository & Deployment)
+- **GitHub 仓库**: [https://github.com/Vanext/WCer.git](https://github.com/Vanext/WCer.git)
+- **部署平台**: [Vercel](https://vercel.com/)
+- **部署维护**:
+  - **自动部署**: 推送到 `main` 分支后，Vercel 会自动检测并开始生产环境构建。
+  - **手动部署**: 也可以通过运行项目根目录下的 `./scripts/deploy.sh` 脚本进行生产环境强制发布。
+  - **注意事项**: 修改核心 API 或数据计算逻辑后，建议先在本地运行 `npm run build` 确保类型检查通过，再推送到 GitHub。
+
+### 8. AI 协同与修改规则 (Rules for AI Agents)
 - **修改 UI 组件时**: 遵循 Tailwind CSS 开发规范，请将具有独立复用性的模块抽离至 `src/components/` 目录下。该组件库基于深浅色模式适配，应优先使用 CSS 变量 (如 `bg-background`, `text-foreground`) 进行渲染。
 - **扩展后端 API 时**: 涉及金融数据获取，必须在 `src/app/api/market-data/route.ts` 内部基于 `Promise.all` 并行获取数据，保持 API 响应时间在 1 秒以内。若 API 不稳定，需增加 fallback 或容错防御性检查。
 - **类型安全 (Type Safety)**: 所有共享的结构体和接口类型必须集中在 `src/lib/types.ts` 定义，杜绝使用 `any`。
