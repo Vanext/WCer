@@ -92,3 +92,7 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 - **类型安全 (Type Safety)**: 所有共享的结构体和接口类型必须集中在 `src/lib/types.ts` 定义，杜绝使用 `any`。
 
 欢迎其他 AI 工程师或人类同僚为本项目的维护添砖加瓦！
+
+## 9. 开源协议 (License)
+
+本项目基于 [MIT License](./LICENSE) 开源。
