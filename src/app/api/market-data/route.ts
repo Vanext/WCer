@@ -104,65 +104,80 @@ async function fetchFinnHub(symbols: string[], errors: string[]): Promise<Record
 
 async function fetchYahooCharts(symbols: string[], errors: string[]): Promise<Record<string, QuoteData>> {
     const result: Record<string, QuoteData> = {};
+    const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
 
-    // 占位使用以消除 ESLint 警告，也可以按需记录错误
-    if (!errors) return result;
-
-    // 并行请求所有 symbols
+    // 并行请求所有 symbols（query1 限流或失败时自动回退 query2）
     const responses = await Promise.all(
         symbols.map(async (sym) => {
-            try {
-                const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=15m`;
-                const res = await fetch(url, {
-                    headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
-                    next: { revalidate: 30 },
-                });
+            let lastStatus = '';
+            for (const host of hosts) {
+                try {
+                    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=15m`;
+                    const res = await fetch(url, {
+                        headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+                        next: { revalidate: 30 },
+                        signal: AbortSignal.timeout(6000),
+                    });
 
-                if (!res.ok) return null;
-
-                const data = await res.json();
-                const chartResult = data.chart?.result?.[0];
-                if (!chartResult) return null;
-
-                const meta = chartResult.meta || {};
-                const timestamps = chartResult.timestamp || [];
-                const quote = chartResult.indicators?.quote?.[0] || {};
-                const closes = quote.close || [];
-
-                // Filter valid data points
-                const validData: { t: number; c: number }[] = [];
-                for (let i = 0; i < timestamps.length; i++) {
-                    if (closes[i] !== null && closes[i] !== undefined) {
-                        validData.push({ t: timestamps[i], c: closes[i] });
+                    if (!res.ok) {
+                        lastStatus = `HTTP ${res.status}`;
+                        continue;
                     }
-                }
 
-                if (validData.length === 0) return null;
-
-                // Latest Price
-                const lastCandle = validData[validData.length - 1];
-                const price = lastCandle.c;
-
-                // Find Previous Close by scanning backwards for day boundary
-                const lastDate = new Date(lastCandle.t * 1000).getUTCDate();
-                let prevClose = meta.chartPreviousClose || meta.previousClose || 0;
-
-                for (let i = validData.length - 2; i >= 0; i--) {
-                    const d = new Date(validData[i].t * 1000).getUTCDate();
-                    if (d !== lastDate) {
-                        prevClose = validData[i].c;
-                        break;
+                    const data = await res.json();
+                    const chartResult = data.chart?.result?.[0];
+                    if (!chartResult) {
+                        lastStatus = 'empty result';
+                        continue;
                     }
+
+                    const meta = chartResult.meta || {};
+                    const timestamps = chartResult.timestamp || [];
+                    const quote = chartResult.indicators?.quote?.[0] || {};
+                    const closes = quote.close || [];
+
+                    // Filter valid data points
+                    const validData: { t: number; c: number }[] = [];
+                    for (let i = 0; i < timestamps.length; i++) {
+                        if (closes[i] !== null && closes[i] !== undefined) {
+                            validData.push({ t: timestamps[i], c: closes[i] });
+                        }
+                    }
+
+                    if (validData.length === 0) {
+                        lastStatus = 'no candles';
+                        continue;
+                    }
+
+                    // Latest Price
+                    const lastCandle = validData[validData.length - 1];
+                    const price = lastCandle.c;
+
+                    // Find Previous Close by scanning backwards for day boundary
+                    const lastDate = new Date(lastCandle.t * 1000).getUTCDate();
+                    let prevClose = meta.chartPreviousClose || meta.previousClose || 0;
+
+                    for (let i = validData.length - 2; i >= 0; i--) {
+                        const d = new Date(validData[i].t * 1000).getUTCDate();
+                        if (d !== lastDate) {
+                            prevClose = validData[i].c;
+                            break;
+                        }
+                    }
+
+                    const change = prevClose > 0
+                        ? ((price - prevClose) / prevClose) * 100
+                        : 0;
+
+                    return { sym, price, change, prevClose };
+                } catch (e) {
+                    lastStatus = e instanceof Error ? e.message : 'fetch error';
                 }
-
-                const change = prevClose > 0
-                    ? ((price - prevClose) / prevClose) * 100
-                    : 0;
-
-                return { sym, price, change, prevClose };
-            } catch {
-                return null;
             }
+            if (lastStatus) {
+                errors.push(`Yahoo ${sym}: ${lastStatus}`);
+            }
+            return null;
         })
     );
 
@@ -319,8 +334,10 @@ function linearRegressionSlope(values: number[]): number {
 
 // ─── Main handler ──────────────────────────────────────────
 
-export async function GET() {
+export async function GET(request: Request) {
     const errors: string[] = [];
+    const authHeader = request.headers.get('authorization');
+    const isCron = Boolean(process.env.CRON_SECRET) && authHeader === `Bearer ${process.env.CRON_SECRET}`;
 
     // ── 1. FRED: 宏观经济数据 ──
     let walcl: FredObs[] = [];
@@ -586,8 +603,11 @@ export async function GET() {
             const etTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }));
             const hour = etTime.getHours();
             const minute = etTime.getMinutes();
-            let windowType: 'morning' | 'afternoon' | null = null;
-            if (hour === 9 && minute <= 35) {
+            let windowType: 'morning' | 'afternoon' | 'cron' | null = null;
+            if (isCron) {
+                windowType = 'cron';
+            }
+            else if (hour === 9 && minute <= 35) {
                 windowType = 'morning';
             }
             else if ((hour === 16 && minute >= 30) || (hour === 17 && minute <= 30)) {
@@ -630,7 +650,9 @@ export async function GET() {
                 }
             }
         }
-    } catch { }
+    } catch (err) {
+        console.warn('Supabase snapshot skipped:', err instanceof Error ? err.message : err);
+    }
 
     return NextResponse.json(response, {
         headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=60' },

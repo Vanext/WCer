@@ -41,6 +41,7 @@ export default function TrendCharts({ locale }: Props) {
     const [loading, setLoading] = useState(true);
     const [range, setRange] = useState<RangeOption>(30);
     const [error, setError] = useState<string | null>(null);
+    const [source, setSource] = useState<'supabase' | 'live-fallback' | null>(null);
 
     const t = dict[locale];
 
@@ -50,6 +51,7 @@ export default function TrendCharts({ locale }: Props) {
             try {
                 const res = await fetch(`/api/market-history?days=${range}`);
                 const json = await res.json();
+                setSource(json.source || null);
                 if (json.error && json.data.length === 0) {
                     setError(json.error);
                 } else {
@@ -114,7 +116,14 @@ export default function TrendCharts({ locale }: Props) {
                 <div className="flex items-center gap-2">
                     <TrendingUp className="w-4 h-4 text-blue-500 dark:text-blue-400" />
                     <div>
-                        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t.trendTitle}</h2>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t.trendTitle}</h2>
+                            {source === 'live-fallback' && (
+                                <span className="px-1.5 py-0.5 text-[9px] font-medium rounded border border-amber-300/70 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
+                                    {locale === 'zh' ? '实时接口回退（Supabase 离线）' : 'Live API Fallback'}
+                                </span>
+                            )}
+                        </div>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400">{t.trendSubtitle}</p>
                     </div>
                 </div>
